@@ -629,7 +629,10 @@ func clearCache() (freed int64) {
 	ytCache.Lock()
 	var drop []*ytCacheFile
 	for _, c := range ytCache.files {
-		if c.id != active || time.Since(c.used) > cacheIdle {
+		c.mu.Lock()
+		idle := time.Since(c.used)
+		c.mu.Unlock()
+		if c.id != active || idle > cacheIdle {
 			drop = append(drop, c)
 		}
 	}
@@ -653,6 +656,10 @@ func cacheAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		jsonOut(w, map[string]int64{"freed": clearCache()})
+		return
+	}
+	if !strings.HasSuffix(r.URL.Path, "/info") {
+		http.NotFound(w, r)
 		return
 	}
 	b, n := cacheUsage()

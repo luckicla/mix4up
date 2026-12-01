@@ -907,7 +907,7 @@ const Player = (() => {
     sleepTick();
     M4.emit('player:sleep', sleepInfo());
     M4.haptic('confirm');
-    toast(m === 'video' ? 'Se parará al acabar este vídeo' : 'Se parará dentro de ' + m + ' minutos');
+    toast(m === 'video' ? 'Se parará al acabar este vídeo' : 'Se parará dentro de ' + (m === 1 ? '1 minuto' : m + ' minutos'));
   }
   function extendSleep(m) {
     if (!sleep) return;
