@@ -220,6 +220,22 @@ func (y *ytResolver) prepare() {
 	y.mu.Unlock()
 }
 
+// latestTagWeb: github.com/<repo>/releases/latest → …/releases/tag/<versión>
+func latestTagWeb(repo string) (string, error) {
+	c := &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := c.Head("https://github.com/" + repo + "/releases/latest")
+	if err != nil {
+		return "", err
+	}
+	resp.Body.Close()
+	loc := resp.Header.Get("Location")
+	i := strings.LastIndex(loc, "/releases/tag/")
+	if i < 0 {
+		return "", fmt.Errorf("github: sin versión (%s)", resp.Status)
+	}
+	return loc[i+len("/releases/tag/"):], nil
+}
+
 var safeTag = regexp.MustCompile(`^[A-Za-z0-9._-]{1,40}$`)
 
 func latestTag(repo string) (string, error) {
@@ -227,7 +243,13 @@ func latestTag(repo string) (string, error) {
 		Tag string `json:"tag_name"`
 	}
 	if err := getJSON("https://api.github.com/repos/"+repo+"/releases/latest", &r); err != nil {
-		return "", err
+		// GitHub limita las preguntas a su API (403) a muchos a la vez (y a sus propios servidores
+		// de pruebas): la web de «la última» redirige a la de su versión, y eso no tiene límite
+		tag, err2 := latestTagWeb(repo)
+		if err2 != nil {
+			return "", err
+		}
+		r.Tag = tag
 	}
 	if !safeTag.MatchString(r.Tag) || strings.Contains(r.Tag, "..") {
 		return "", errors.New("bad tag")
