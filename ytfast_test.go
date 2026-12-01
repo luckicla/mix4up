@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -86,7 +87,13 @@ func TestFastInfoVision(t *testing.T) {
 	if got["141"] != nil {
 		t.Error("el «volumen estable» no vale")
 	}
-	if a := got["140"]; a == nil || a.Kind != "a" || a.Note != "English (original)" || a.Lang != "en" {
+	var a *ytFormat
+	for id, f := range got {
+		if strings.HasPrefix(id, "140-") { // (con el idioma al lado: cada pista, su formato)
+			a = f
+		}
+	}
+	if a == nil || a.Kind != "a" || a.Note != "English (original)" || a.Lang != "en" {
 		t.Errorf("sonido: %+v", a)
 	}
 	if got["18"] == nil || got["18"].Kind != "av" {
