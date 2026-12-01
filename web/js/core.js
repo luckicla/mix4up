@@ -2,7 +2,7 @@
 // Mix4Up — lo básico que usan todas las partes de la página.
 // OJO: todos los archivos comparten el mismo espacio global. Cada archivo
 // define UN solo nombre global (M4, Journal, YT, Player, Views, SettingsPage,
-// Sync, App) y todo lo demás va dentro de su propia función.
+// Sync, Tabs, Dormir, App) y todo lo demás va dentro de su propia función.
 
 const M4 = (() => {
   const ANDROID = !!window.Mix4UpAndroid;

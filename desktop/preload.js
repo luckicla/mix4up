@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld('Mix4UpShell', {
   logout: () => ipcRenderer.invoke('shell', 'logout'),
   pickFolder: () => ipcRenderer.invoke('shell', 'pickFolder'),
   quit: () => ipcRenderer.invoke('shell', 'quit'),
-  // la ventana: 'min' | 'max' (cambia) | 'close' | '' (solo cómo está) → { max, full }
+  // la ventana: 'min' | 'max' (cambia) | 'close' | '' (solo cómo está) → { max, full, focused }
   win: what => ipcRenderer.invoke('shell', 'win', what || ''),
   onWin: cb => { const f = (_e, s) => cb(s); ipcRenderer.on('shell-win', f); return () => ipcRenderer.removeListener('shell-win', f); },
   onUpdate: cb => { const f = (_e, s) => cb(s); ipcRenderer.on('shell-update', f); return () => ipcRenderer.removeListener('shell-update', f); },

@@ -195,6 +195,12 @@ const App = (() => {
   // la barra del tiempo, fina y a lo ancho abajo del todo (la grande no sale aquí: molesta)
   const miniProg = h('div.mprog', null, h('i'));
   const closeMini = () => { Player.close(); mini.hidden = true; mini.style.transform = ''; mini.style.opacity = ''; };
+  // en el PC, al pasar el ratón por encima del vídeo: ver en grande, pausar, siguiente y cerrar
+  const hovPlay = h('button.mh.mhplay', { 'aria-label': 'Reproducir / pausar', title: 'Reproducir / pausar', onclick: e => { e.stopPropagation(); Player.toggle(); paintMini(); } }, icon('pause'));
+  miniHost.append(h('div.mhover', { onclick: e => { e.stopPropagation(); expand(); } },
+    h('button.mh.mhexp', { 'aria-label': 'Ver en grande', title: 'Ver en grande', onclick: e => { e.stopPropagation(); expand(); } }, icon('fs')),
+    h('button.mh.mhx', { 'aria-label': 'Cerrar', title: 'Cerrar', onclick: e => { e.stopPropagation(); closeMini(); } }, icon('close')),
+    h('div.mhmid', null, hovPlay, h('button.mh', { 'aria-label': 'Siguiente', title: 'Siguiente', onclick: e => { e.stopPropagation(); Player.next(); } }, icon('next')))));
   mini.append(miniHost, h('div.mbar', null, h('div.t', { onclick: () => expand() }, miniTitle, miniSub), miniPlay,
     h('button.ib', { 'aria-label': 'Cerrar', onclick: e => { e.stopPropagation(); closeMini(); } }, icon('close'))), miniProg);
   const paintProg = () => { if (mini.hidden) return; const d = Player.duration; miniProg.firstChild.style.width = (d ? Math.min(100, Player.time / d * 100) : 0) + '%'; };
@@ -221,6 +227,8 @@ const App = (() => {
     miniTitle.textContent = it.title || '';
     miniSub.textContent = it.channel || '';
     miniPlay.replaceChildren(icon(Player.playing ? 'pause' : 'play'));
+    hovPlay.replaceChildren(icon(Player.playing ? 'pause' : 'play'));
+    mini.classList.toggle('paused', !Player.playing);
   }
   function expand() {
     const it = Player.item;
@@ -382,13 +390,20 @@ const App = (() => {
       // en pantalla completa del Mac la barra se queda (y sin hueco para los botones, que se esconden)
       document.documentElement.classList.toggle(MAC ? 'tb-macfull' : 'tb-full', !!w.full);
       $('#tbMax').title = w.max ? 'Restaurar' : 'Maximizar';
+      $('#tbMax').setAttribute('aria-label', $('#tbMax').title);
+      // la ventana sin el foco: los botones más apagados (como Windows)
+      if ('focused' in w) document.documentElement.classList.toggle('tb-blur', !w.focused);
     };
-    SH.win('').then(paintWin).catch(() => {});
+    const askWin = () => SH.win('').then(paintWin).catch(() => {});
+    askWin();
     SH.onWin(paintWin);
+    // (por si acaso: al cambiar de tamaño, volver a preguntar cómo está; p. ej. al encajarla arrastrando)
+    addEventListener('resize', M4.debounce(askWin, 250));
     $('#tbMin').onclick = () => SH.win('min');
     $('#tbMax').onclick = () => SH.win('max').then(paintWin);
     $('#tbClose').onclick = () => SH.win('close');
-    $('#top').addEventListener('dblclick', e => { if (!e.target.closest('button,a,input,form')) SH.win('max').then(paintWin); });
+    // doble clic en lo vacío de la barra: maximizar / restaurar (donde el sistema no lo hace ya él solo)
+    $('#top').addEventListener('dblclick', e => { if (!e.target.closest('button,a,input,form,.sleepchip')) SH.win('max').then(paintWin); });
     $('#tbBack').onclick = () => history.back();
     $('#tbFwd').onclick = () => history.forward();
     $('#tbPlay').onclick = () => { Player.toggle(); paintTB(); };

@@ -1,1 +1,206 @@
-/* ventanas (Mix4Up) */
+/* ventanas (Mix4Up): las pestañas, los botones de la ventana del PC, el mini reproductor
+   y el temporizador para dormir siempre a la vista */
+
+/* ---------- pestañas, como en un navegador ---------- */
+#apptabs { position: sticky; top: 0; z-index: 12; display: flex; align-items: flex-end; gap: 2px; height: 42px; padding: 0 8px 0 2px; overflow: visible;
+  background: color-mix(in srgb, var(--bg2) 72%, var(--bg)); backdrop-filter: none; -webkit-backdrop-filter: none; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line); }
+#apptabs[hidden] { display: none; }
+.atabs { flex: 0 1 calc(var(--n, 2) * 220px + 20px); min-width: 0; height: 100%; display: flex; align-items: flex-end; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 0 10px; }
+.atabs::-webkit-scrollbar { display: none; }
+/* si no caben y se desplazan: los bordes se difuminan */
+.atabs.fl { -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px); mask-image: linear-gradient(90deg, transparent, #000 28px); }
+.atabs.fr { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.atabs.fl.fr { -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+
+.atab { position: relative; isolation: isolate; flex: 0 1 220px; min-width: 76px; max-width: 220px; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px;
+  border-radius: 10px 10px 0 0; background: transparent; color: var(--fg2); cursor: default; user-select: none; -webkit-user-select: none; outline: none; box-shadow: none;
+  transition: color .15s, transform .2s cubic-bezier(.2,.8,.3,1); }
+/* la rayita que separa una pestaña de otra (no junto a la elegida ni a la que tiene el ratón) */
+.atab + .atab { background: linear-gradient(color-mix(in srgb, var(--fg) 16%, transparent), color-mix(in srgb, var(--fg) 16%, transparent)) 0 50% / 1px 16px no-repeat; }
+.atab.on + .atab, .atab:hover + .atab, .atab + .atab:hover, .atab + .atab.on, .atabs.dragging .atab { background-image: none; }
+/* al pasar el ratón: una pastilla suave por dentro */
+.atab::before { content: ""; position: absolute; inset: 3px 3px 5px; border-radius: 8px; background: transparent; z-index: -1; transition: background .15s; }
+.atab:not(.on):hover { color: var(--fg); }
+.atab:not(.on):hover::before { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.atab:focus-visible::before { box-shadow: 0 0 0 2px var(--acc); }
+/* la elegida: del color de la página y unida a ella (con sus curvitas abajo) */
+.atab.on { background: var(--bg); color: var(--fg); z-index: 2; min-width: 116px; }
+.atab.on::after { content: ""; position: absolute; bottom: 0; left: -10px; right: -10px; height: 10px; pointer-events: none; z-index: -1;
+  background: radial-gradient(circle at 0 0, transparent 9.5px, var(--bg) 10px) 0 100% / 10px 10px no-repeat,
+              radial-gradient(circle at 100% 0, transparent 9.5px, var(--bg) 10px) 100% 100% / 10px 10px no-repeat; }
+.atab .aic { display: grid; place-items: center; flex: none; width: 18px; height: 18px; }
+.atab .aic svg { width: 17px; height: 17px; transition: color .15s; }
+.atab.on .aic svg { color: var(--acc); }
+.atab .atx { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 500; letter-spacing: -.1px; }
+.atab.on .atx { font-weight: 600; }
+/* la ✕: al pasar el ratón y en la elegida */
+.atab .ax { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; opacity: 0; color: var(--fg2); transition: opacity .12s, background .12s, color .12s; }
+.atab:hover .ax, .atab.on .ax, .atab:focus-visible .ax { opacity: 1; }
+.atab .ax:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); }
+.atab .ax:active { background: color-mix(in srgb, var(--fg) 22%, transparent); }
+.atab .ax svg { width: 13px; height: 13px; }
+/* muchas pestañas: las estrechas pierden la ✕ (salvo la elegida) */
+.atabs.tight .atab:not(.on) .ax { display: none; }
+.atabs.tight .atab { padding-left: 10px; gap: 6px; }
+/* abrir y cerrar */
+.atab.born { animation: tabborn .24s cubic-bezier(.2,.8,.3,1); }
+@keyframes tabborn { from { max-width: 0; min-width: 0; opacity: 0; padding-left: 0; padding-right: 0; } }
+.atab.bye { max-width: 0 !important; min-width: 0 !important; padding-left: 0; padding-right: 0; opacity: 0; overflow: hidden; pointer-events: none;
+  transition: max-width .18s cubic-bezier(.4,0,.2,1), min-width .18s cubic-bezier(.4,0,.2,1), padding .18s, opacity .12s; }
+/* arrastrar */
+.atabs.dragging .atab:not(.drag) { transition: transform .18s cubic-bezier(.2,.8,.3,1); }
+.atab.drag { z-index: 3; transition: none; cursor: grabbing; }
+.atab.drag:not(.on) { background: var(--bg3); color: var(--fg); box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+.atab.drag.on { box-shadow: 0 -2px 18px rgba(0,0,0,.28); }
+.atab.drag::after { display: none; }
+.atabs.settle .atab { transition: none !important; }
+/* (lo de antes en style.css: sin fondo gris al pasar el ratón ni la raya de color arriba) */
+.atab:hover { background-color: transparent; }
+.atab.on, .atab.on:hover { background-color: var(--bg); box-shadow: none; }
+/* el + de pestaña nueva */
+#apptabs .anew { width: 30px; height: 30px; border-radius: 50%; align-self: center; margin: 2px 0 0 2px; display: grid; place-items: center; flex: none; color: var(--fg2); transition: background .12s, color .12s, transform .12s; }
+#apptabs .anew:hover { background: color-mix(in srgb, var(--fg) 9%, transparent); color: var(--fg); }
+#apptabs .anew:active { transform: scale(.92); }
+#apptabs .anew svg { width: 18px; height: 18px; }
+/* el nombre entero (al dejar el ratón encima) */
+.atip { position: fixed; z-index: 90; max-width: min(380px, calc(100vw - 16px)); padding: 8px 11px; border-radius: 10px; background: var(--bg2); border: 1px solid var(--line);
+  box-shadow: 0 8px 28px rgba(0,0,0,.35); pointer-events: none; font-size: 13px; line-height: 1.35; animation: tipin .14s ease-out; }
+.atip b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.atip small { display: block; color: var(--fg2); font-size: 11.5px; margin-top: 2px; }
+@keyframes tipin { from { opacity: 0; transform: translateY(-3px); } }
+@media (max-width: 760px) {
+  #apptabs { height: 40px; padding: 0 4px 0 0; }
+  .atabs { padding: 0 8px; flex-basis: calc(var(--n, 2) * 170px + 16px); }
+  .atab { flex-basis: 170px; min-width: 96px; height: 32px; padding-left: 10px; }
+  .atab .ax { opacity: 1; } /* (sin ratón: la ✕ siempre) */
+  .atabs.tight .atab:not(.on) .ax { display: grid; }
+}
+@media (pointer: coarse) { .atab .ax { opacity: 1; } }
+
+/* ---------- los botones de la ventana del PC (como Windows 11) ---------- */
+.wctl { align-self: stretch; margin-left: 8px; }
+.wctl button { width: 46px; height: 100%; display: grid; place-items: center; color: var(--fg); transition: background .1s, color .1s; }
+.wctl button svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1; overflow: visible; }
+.wctl button svg * { vector-effect: non-scaling-stroke; }
+.wctl button:hover { background: color-mix(in srgb, var(--fg) 9%, transparent); color: var(--fg); }
+.wctl button:active { background: color-mix(in srgb, var(--fg) 6%, transparent); color: color-mix(in srgb, var(--fg) 75%, transparent); }
+.wctl button.x:hover { background: #c42b1c; color: #fff; }
+.wctl button.x:active { background: color-mix(in srgb, #c42b1c 88%, #000); color: rgba(255,255,255,.85); }
+/* la ventana sin el foco: más apagados */
+html.tb-blur .wctl button:not(:hover) { color: color-mix(in srgb, var(--fg) 45%, transparent); }
+/* lo que flota encima de la barra (menús, la ventanita del temporizador) se puede pulsar: no arrastra la ventana */
+html.tb .pop, html.tb .slpop, html.tb .atip { -webkit-app-region: no-drag; }
+
+/* ---------- mini reproductor ---------- */
+@media (min-width: 761px) {
+  #mini { width: 384px; right: 20px; bottom: calc(20px + var(--tabs)); border-radius: 16px; background: color-mix(in srgb, var(--bg2) 94%, transparent);
+    border: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); box-shadow: 0 18px 48px rgba(0,0,0,.45), 0 2px 8px rgba(0,0,0,.25);
+    transition: box-shadow .2s, transform .2s cubic-bezier(.2,.8,.3,1); }
+  #mini:hover { box-shadow: 0 22px 60px rgba(0,0,0,.55), 0 2px 10px rgba(0,0,0,.3); transform: translateY(-2px); }
+  #mini:not([hidden]) { animation: miniin .3s cubic-bezier(.2,.9,.3,1.1); }
+  #mini .playhost { border-radius: 0; }
+  #mini .mbar { padding: 10px 8px 12px 14px; gap: 4px; }
+  #mini .mbar b { font-size: 13.5px; font-weight: 600; }
+  #mini .mbar .t:hover b { color: var(--acc); }
+  #mini .mbar .ib { width: 36px; height: 36px; }
+  #mini .mbar .ib svg { width: 20px; height: 20px; }
+  #mini .mprog { height: 3px; }
+  /* al pasar el ratón por el vídeo: los botones encima */
+  #mini .mhover { position: absolute; inset: 0; z-index: 9; cursor: pointer; opacity: 0; transition: opacity .18s;
+    background: linear-gradient(rgba(0,0,0,.5), rgba(0,0,0,.08) 38%, rgba(0,0,0,.08) 62%, rgba(0,0,0,.4)); }
+  #mini:hover .mhover, #mini.paused .mhover, #mini .mhover:focus-within { opacity: 1; }
+  #mini.paused:not(:hover) .mhover .mhexp, #mini.paused:not(:hover) .mhover .mhx { opacity: 0; }
+  .mhover .mh { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(0,0,0,.38); backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px); transition: background .12s, transform .12s, opacity .15s; }
+  .mhover .mh:hover { background: rgba(255,255,255,.22); transform: scale(1.07); }
+  .mhover .mh:active { transform: scale(.94); }
+  .mhover .mh svg { width: 18px; height: 18px; }
+  .mhover .mhexp { position: absolute; top: 8px; left: 8px; }
+  .mhover .mhx { position: absolute; top: 8px; right: 8px; }
+  .mhover .mhmid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 14px; padding-left: 48px; }
+  .mhover .mhplay { width: 54px; height: 54px; }
+  .mhover .mhplay svg { width: 28px; height: 28px; }
+}
+@media (max-width: 760px), (pointer: coarse) { #mini .mhover { display: none; } }
+
+/* ---------- temporizador para dormir: la lunita con la cuenta atrás ---------- */
+:root { --slc: var(--acc2); }
+[data-theme="light"] { --slc: color-mix(in srgb, var(--acc2) 45%, #1a1a1a); }
+.sleepchip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 4px; margin-left: 8px; flex: none; border-radius: 18px;
+  background: color-mix(in srgb, var(--slc) 11%, var(--bg2)); border: 1px solid color-mix(in srgb, var(--slc) 30%, transparent); color: var(--fg);
+  font: 600 13px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: .2px; white-space: nowrap; cursor: pointer;
+  transition: background .2s, border-color .2s, transform .15s, opacity .3s; animation: slin .4s cubic-bezier(.2,.9,.3,1.25); }
+.sleepchip[hidden] { display: none !important; }
+.sleepchip:hover { background: color-mix(in srgb, var(--slc) 20%, var(--bg2)); }
+.sleepchip:active { transform: scale(.95); }
+.sleepchip .slico { position: relative; width: 28px; height: 28px; display: grid; place-items: center; flex: none; }
+.sleepchip .slring { position: absolute; inset: 0; width: 28px; height: 28px; transform: rotate(-90deg); fill: none; }
+.sleepchip .slring circle { fill: none; stroke-width: 3; }
+.sleepchip .slring .bg { stroke: color-mix(in srgb, var(--fg) 13%, transparent); }
+.sleepchip .slring .fg { stroke: var(--slc); stroke-linecap: round; transition: stroke-dashoffset .5s linear; }
+.sleepchip .slico > svg:not(.slring) { width: 15px; height: 15px; color: var(--slc); }
+.sleepchip.vid .slring .fg { stroke: color-mix(in srgb, var(--slc) 70%, var(--acc)); }
+/* el último minuto: late */
+.sleepchip.last { animation: slpulse 1.2s ease-in-out infinite; border-color: var(--slc); }
+.sleepchip.last .slico > svg:not(.slring) { animation: slmoon 1.2s ease-in-out infinite; }
+@keyframes slin { from { opacity: 0; transform: scale(.7); } }
+@keyframes slpulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--slc) 55%, transparent); } 60% { box-shadow: 0 0 0 7px transparent; } }
+@keyframes slmoon { 50% { transform: scale(1.15) rotate(-12deg); } }
+html.tb .sleepchip { -webkit-app-region: no-drag; }
+/* encima del vídeo (pantalla completa; en el móvil también viéndolo, que allí no hay barra de arriba) */
+.player > .sleepchip.inplayer { display: none; position: absolute; z-index: 4; top: 12px; right: 16px; margin: 0; color: #fff;
+  background: rgba(0,0,0,.5); border-color: rgba(255,255,255,.16); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.player > .sleepchip.inplayer .slring .bg { stroke: rgba(255,255,255,.2); }
+.player.fs > .sleepchip.inplayer:not([hidden]), .player.cssfs > .sleepchip.inplayer:not([hidden]) { display: inline-flex; }
+.player.idle:not(.paused) > .sleepchip.inplayer:not(.last) { opacity: .5; }
+.player.fs:has(> .sleepchip.inplayer:not([hidden])) .ptitle { right: 150px; }
+.player.fs .row .tag.timer, .player.cssfs .row .tag.timer { display: none; }
+#mini .player > .sleepchip.inplayer { display: none !important; }
+@media (max-width: 760px) {
+  .sleepchip.intop { height: 34px; padding: 0 10px 0 3px; margin-left: auto; font-size: 12.5px; gap: 4px; }
+  body.has-sleep .tright { margin-left: 4px; }
+  /* en los resultados (arriba la búsqueda): solo la lunita */
+  body.insearch:not(.watching) .sleepchip.intop { padding: 0 3px; margin-left: 4px; }
+  body.insearch:not(.watching) .sleepchip.intop .sltxt { display: none; }
+  body.searching .sleepchip.intop { display: none; }
+  body.watching .player > .sleepchip.inplayer:not([hidden]) { display: inline-flex; }
+  .player > .sleepchip.inplayer { top: 8px; left: 8px; right: auto; height: 32px; font-size: 12px; }
+  .player.cssfs > .sleepchip.inplayer { top: calc(10px + var(--sat)); left: max(12px, env(safe-area-inset-left)); }
+  .player.cssfs:has(> .sleepchip.inplayer:not([hidden])) .ptitle { left: calc(max(12px, env(safe-area-inset-left)) + 96px); }
+}
+
+/* la ventanita al tocarla */
+.slpop { position: fixed; z-index: 120; width: 304px; max-width: calc(100vw - 16px); padding: 14px; border-radius: 18px; background: var(--bg2); color: var(--fg);
+  border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(0,0,0,.45); font: 14px/1.4 var(--font); user-select: none; -webkit-user-select: none;
+  transform-origin: var(--ax, 50%) 0; animation: slpopin .2s cubic-bezier(.2,.9,.3,1.15); }
+.slpop::before { content: ""; position: absolute; top: -6px; left: calc(var(--ax, 50%) - 6px); width: 12px; height: 12px; background: var(--bg2);
+  border-left: 1px solid var(--line); border-top: 1px solid var(--line); transform: rotate(45deg); border-radius: 3px 0 0 0; }
+.slpop.out { opacity: 0; transform: translateY(-4px) scale(.97); transition: opacity .15s, transform .15s; pointer-events: none; }
+@keyframes slpopin { from { opacity: 0; transform: translateY(-6px) scale(.95); } }
+.slpop .slhead { display: flex; align-items: center; gap: 12px; padding: 2px 2px 0; }
+.slpop .slmoon { width: 34px; height: 34px; color: var(--slc); flex: none; animation: moonsway 3s ease-in-out infinite; }
+.slpop .slbig { display: block; font: 700 30px/1.05 var(--head); font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+.slpop small { display: block; color: var(--fg2); font-size: 12.5px; margin-top: 2px; }
+.slpop.last .slbig { color: var(--slc); }
+.slpop .slbar { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--fg) 10%, transparent); overflow: hidden; margin: 12px 2px 12px; }
+.slpop .slbar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--slc), color-mix(in srgb, var(--slc) 60%, var(--acc))); transition: width .5s linear; }
+.slpop .slrow { display: flex; flex-wrap: wrap; gap: 6px; }
+.slpop .slrow button { flex: 1 1 auto; height: 34px; padding: 0 10px; border-radius: 10px; background: var(--bg3); font-size: 13px; font-weight: 600; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; transition: background .12s, transform .1s; }
+.slpop .slrow button:hover { background: color-mix(in srgb, var(--fg) 12%, var(--bg3)); }
+.slpop .slrow button:active { transform: scale(.96); }
+.slpop .slmore { color: var(--slc); }
+.slpop .sloff { color: #ff6b6b; }
+.slpop .sloff svg { width: 15px; height: 15px; }
+.slpop .slpresets button { flex: 1 1 calc(25% - 6px); font-weight: 500; }
+.slpop .slpresets button:last-child { flex-basis: 100%; }
+.slpop .slpresets button.on { background: var(--slc); color: #111; }
+.slpop .sllabel { margin: 14px 2px 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fg2); }
+.slpop .slseg { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--bg3); }
+.slpop .slseg button { flex: 1; height: 30px; border-radius: 8px; font-size: 13px; color: var(--fg2); transition: background .15s, color .15s; white-space: nowrap; padding: 0 6px; }
+.slpop .slseg button:hover { color: var(--fg); }
+.slpop .slseg button.on { background: var(--bg2); color: var(--fg); font-weight: 600; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.slpop .slall { margin-top: 12px; width: 100%; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--fg2); font-size: 13px; }
+.slpop .slall:hover { background: var(--bg3); color: var(--fg); }
+.slpop .slall svg { width: 17px; height: 17px; }
+.player .slpop { text-shadow: none; }
