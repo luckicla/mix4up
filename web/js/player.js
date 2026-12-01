@@ -586,7 +586,7 @@ const Player = (() => {
     if (Date.now() - lastTick > 1000) {
       lastTick = Date.now();
       savePos(false);
-      if (!histDone && startedAt && Date.now() - startedAt > 10000) {
+      if (!histDone && startedAt && Date.now() - startedAt > 10000 && !Settings.get().histPause) {
         histDone = true;
         Journal.add('hist', key, 'add', Journal.meta(item));
       }
@@ -595,7 +595,7 @@ const Player = (() => {
         api('/api/yt/watched?id=' + item.id, { method: 'POST' }).catch(() => {});
       }
       sleepTick();
-      if (d && d - t < 12 && d - t > 0 && Settings.get().autoplay && !sleep?.end?.toString().includes('video') && queue[0]) showNextUp(queue[0], Math.ceil(d - t));
+      if (d && d - t < 12 && d - t > 0 && Settings.get().autoplay && Settings.get().nextUpCard !== false && !sleep?.end?.toString().includes('video') && queue[0]) showNextUp(queue[0], Math.ceil(d - t));
     }
   }
   function savePos(force) {
@@ -901,19 +901,34 @@ const Player = (() => {
 
   /* ---------- temporizador para dormir ---------- */
   function setSleep(m) {
-    if (m == null) { sleep = null; tagTimer.hidden = true; if (item && master().volume < (+Settings.get().volume || 1)) applyVolume(); toast('Temporizador quitado'); return; }
+    if (m == null) { sleep = null; tagTimer.hidden = true; if (item && master().volume < (+Settings.get().volume || 1)) applyVolume(); toast('Temporizador quitado'); M4.emit('player:sleep', null); return; }
     sleep = { end: m === 'video' ? 'video' : Date.now() + m * 60e3, len: m === 'video' ? 0 : m * 60e3 };
     tagTimer.hidden = false;
     sleepTick();
+    M4.emit('player:sleep', sleepInfo());
     M4.haptic('confirm');
-    toast(m === 'video' ? 'Se parará al acabar este vídeo' : 'Se parará dentro de ' + m + ' minutos');
+    toast(m === 'video' ? 'Se parará al acabar este vídeo' : 'Se parará dentro de ' + (m === 1 ? '1 minuto' : m + ' minutos'));
   }
   function extendSleep(m) {
-    if (!sleep || sleep.end === 'video') return;
+    if (!sleep) return;
+    // «al acabar el vídeo» + 5 min: pasa a ser un tiempo (lo que le queda al vídeo y 5 min más)
+    if (sleep.end === 'video') { const left = Math.max(0, total() - now()) * 1000; sleep = { end: Date.now() + left, len: left }; }
     sleep.end += m * 60e3; sleep.len += m * 60e3;
     if (item && master().volume < (+Settings.get().volume || 1)) applyVolume();
     sleepTick();
-    toast('Temporizador: ' + sleepLabel() + ' más');
+    toast('Temporizador: quedan ' + sleepLabel());
+    M4.emit('player:sleep', sleepInfo());
+  }
+  // cómo va el temporizador (para enseñarlo arriba): null si no hay
+  //  { mode: 'time' | 'video', left: s que faltan, total: s del principio (o del vídeo), frac: 1 → 0, end: ms (solo 'time') }
+  function sleepInfo() {
+    if (!sleep) return null;
+    if (sleep.end === 'video') {
+      const d = item ? total() : 0, left = Math.max(0, d - (item ? now() : 0));
+      return { mode: 'video', left, total: d, frac: d ? left / d : 1 };
+    }
+    const left = Math.max(0, (sleep.end - Date.now()) / 1000);
+    return { mode: 'time', left, total: sleep.len / 1000, frac: sleep.len ? Math.min(1, left * 1000 / sleep.len) : 0, end: sleep.end };
   }
   function sleepLabel() {
     if (!sleep) return '';
@@ -932,6 +947,7 @@ const Player = (() => {
   setInterval(() => { if (sleep && sleep.end !== 'video' && (master().paused || !want)) sleepTick(); }, 1000);
   async function fireSleep() {
     sleep = null; tagTimer.hidden = true;
+    M4.emit('player:sleep', null);
     pause();
     savePos(true);
     applyVolume();
@@ -1002,7 +1018,7 @@ const Player = (() => {
 
   // en el móvil, los gestos de YouTube:
   //  · un toque: enseña u oculta los botones
-  //  · dos toques a la izquierda o a la derecha: −10 / +10 s (y cada toque más, otros 10)
+  //  · dos toques a la izquierda o a la derecha: −10 / +10 s (o lo que digan los Ajustes; y cada toque más, otro salto)
   //  · mantener pulsado: a 2× mientras no sueltes
   //  · deslizar hacia abajo: el vídeo baja y se queda pequeño (sigue sonando)
   //  · deslizar hacia arriba: pantalla completa
@@ -1148,7 +1164,7 @@ const Player = (() => {
     const x = (t.clientX - r.left) / r.width;
     const side = x < SKIP_ZONE ? -1 : x > 1 - SKIP_ZONE ? 1 : 0;
     const n = Date.now();
-    // ya saltando: cada toque en el mismo lado son otros 10 s
+    // ya saltando: cada toque en el mismo lado es otro salto
     if (seekMode && side === seekMode) { clearTimeout(tapT); doSkip(side); return; }
     if (side && side === lastSide && n - lastTap < 300) { clearTimeout(tapT); doSkip(side); return; }
     seekMode = 0;
@@ -1158,11 +1174,13 @@ const Player = (() => {
     const single = () => { if (ctlShown() && !el.classList.contains('paused') && Date.now() - shownAt > 400) hideCtl(); else wake(); };
     if (side) tapT = setTimeout(single, 280); else single();
   });
+  // el salto de los dos toques y de J / L (Ajustes → Reproducción)
+  const step = () => +Settings.get().seekStep || 10;
   function doSkip(side) {
     if (!item) return;
     if (seekMode !== side) { seekMode = side; seekAcc = 0; }
-    seekAcc += 10;
-    skip(side * 10);
+    seekAcc += step();
+    skip(side * step());
     hideCtl();
     M4.haptic('tick');
     const rp = side < 0 ? ripL : ripR, other = side < 0 ? ripR : ripL;
@@ -1193,8 +1211,8 @@ const Player = (() => {
     if (k === ' ' || k === 'k') { toggle(); done(); }
     else if (k === 'ArrowLeft') { skip(-5); flashSeek(-5); done(); }
     else if (k === 'ArrowRight') { skip(5); flashSeek(5); done(); }
-    else if (k === 'j') { skip(-10); flashSeek(-10); done(); }
-    else if (k === 'l') { skip(10); flashSeek(10); done(); }
+    else if (k === 'j') { skip(-step()); flashSeek(-step()); done(); }
+    else if (k === 'l') { skip(step()); flashSeek(step()); done(); }
     else if (k === 'ArrowUp') { setVolume(+Settings.get().volume + 0.05); done(); }
     else if (k === 'ArrowDown') { setVolume(+Settings.get().volume - 0.05); done(); }
     else if (k === 'f') { toggleFS(); done(); }
@@ -1274,7 +1292,7 @@ const Player = (() => {
     else if (cmd.startsWith('seek:')) seek(+cmd.slice(5));
   }
 
-  M4.on('settings', p => { if ('volume' in p || 'muted' in p) applyVolume(); if ('theater' in p) bTheater.classList.toggle('on', !!Settings.get().theater); });
+  M4.on('settings', p => { if ('volume' in p || 'muted' in p) applyVolume(); if ('subSize' in p) applyCue(); if ('theater' in p) bTheater.classList.toggle('on', !!Settings.get().theater); });
   // pantalla completa como YouTube: el vídeo entero con bordes negros (pellizcar lo amplía)
   M4.on('ready', () => { if (!Settings.get().fsFitV1) Settings.set({ fillScreen: false, fsFitV1: 1 }, true); el.classList.toggle('fill', !!Settings.get().fillScreen); });
   M4.on('ready', () => { rate = +Settings.get().speed || 1; applySpeed(); applyVolume(); applyCue(); bTheater.classList.toggle('on', !!Settings.get().theater); });
@@ -1285,7 +1303,8 @@ const Player = (() => {
   return {
     el, video, audio, open, close, mount, play, pause, toggle, seek, skip, next, setQueue, queueNext, queueAt, toggleMenu, setSpeed, setSleep, toggleFS, pip, onPip, remote,
     setBg,
-    get item() { return item; }, get info() { return info; }, get playing() { return want && !!item && (!master().paused || holding); },
+    get item() { return item; }, get info() { return info; }, get queue() { return queue.slice(); }, get playing() { return want && !!item && (!master().paused || holding); },
     get time() { return now(); }, get duration() { return total(); }, isFS, keyOf, sleepLabel, openMenu,
+    extendSleep, sleepInfo,
   };
 })();

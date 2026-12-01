@@ -71,6 +71,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("/api/yt/cache", func(w http.ResponseWriter, r *http.Request) {
 		jsonOut(w, cacheProgress(r.URL.Query().Get("id"), r.URL.Query().Get("keep")))
 	})
+	mux.HandleFunc("/api/yt/cache/", cacheAPI)
 	mux.HandleFunc("/api/download", s.dl.api)
 	// el móvil
 	mux.HandleFunc("/api/lan", s.lanAPI)

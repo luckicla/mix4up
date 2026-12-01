@@ -2,7 +2,7 @@
 // Mix4Up — lo básico que usan todas las partes de la página.
 // OJO: todos los archivos comparten el mismo espacio global. Cada archivo
 // define UN solo nombre global (M4, Journal, YT, Player, Views, SettingsPage,
-// Sync, App) y todo lo demás va dentro de su propia función.
+// Sync, Tabs, Dormir, App) y todo lo demás va dentro de su propia función.
 
 const M4 = (() => {
   const ANDROID = !!window.Mix4UpAndroid;
@@ -38,6 +38,8 @@ const M4 = (() => {
     autoplay: true, quality: 'max', qualMax: 1, qualityCap: ANDROID ? 720 : 1080, speed: 1, subs: false, subLang: 'es', subSize: 100, audioLang: 'orig',
     strictShorts: true, volume: 1, muted: false, autoUpdate: true, theater: false, resume: true, markWatched: true,
     syncLook: false, gestures: true, haptics: true, navStyle: 'float', navAlpha: 72, homeSource: 'auto', sleepAction: 'pause', bgPlay: true, autoPip: true, fillScreen: false, lookVer: 0,
+    // (Ajustes) inicio, reproducción y privacidad
+    startPage: 'home', homeContinue: true, homeChips: true, hideWatched: false, nextUpCard: true, seekStep: 10, histPause: false,
   };
   let settings = { ...DEFAULTS }, saveT = 0;
   const Settings = {

@@ -12,6 +12,14 @@
 //      'wl'   ver más tarde · 'like' me gusta · 'hide' no me interesa (ocultos)
 //      'pl'   (k: lista; op new/name/del; v: {n: nombre}) · 'plv' (k: "lista|vídeo"; op add/del; v: vídeo)
 //      'sub'  (k: canal; op add/del; v: {n, a})  suscripciones sin cuenta
+//      'cola' (k: vídeo; op add/del; v: vídeo)    tu cola
+//      'plx'  (k: "lista|campo"; v: {s}) lo demás de una lista: campo desc (descripción),
+//             cover (clave del vídeo de portada; vacía = el primero) y sort (manual/recent/title/dur)
+//      'ord'  (k: "cola" o lista; v: {o: [claves]})  el orden a mano. Lo añadido después de
+//             ese apunte (o vuelto a añadir) va al final, por orden de llegada
+//      'cv'   (k: vídeo; op add/del)  quitado de «Seguir viendo» (sigue en el historial).
+//             Vale hasta que lo vuelvas a ver (un 'pos' más nuevo lo devuelve)
+// (los aparatos con una versión vieja no conocen 'plx', 'ord' ni 'cv': los guardan y los pasan, sin más)
 // La clave de un vídeo: "yt:<id>" (YouTube) o "lv:<nombre>|<tamaño>" (un vídeo tuyo).
 
 const Journal = (() => {
@@ -86,26 +94,56 @@ const Journal = (() => {
     return Math.min(1, p.p / p.d > 0.95 ? 1 : p.p / p.d);
   }
 
+  /* ---------- el orden a mano (tu cola y las listas) ---------- */
+  // items: [{ key, _t }] (con _t, cuándo se añadió). Devuelve otra lista, ordenada.
+  function applyOrder(scope, items) {
+    const e = get('ord', scope);
+    const by = items.slice().sort((a, b) => a._t - b._t);
+    if (!e || !e.v || !Array.isArray(e.v.o)) return by;
+    const pos = new Map(e.v.o.map((k, i) => [k, i]));
+    const ranked = [], rest = [];
+    for (const it of by) (pos.has(it.key) && it._t <= e.t ? ranked : rest).push(it);
+    ranked.sort((a, b) => pos.get(a.key) - pos.get(b.key));
+    return ranked.concat(rest);
+  }
+  const setOrder = (scope, keys) => add('ord', scope, null, { o: keys.filter(Boolean) });
+  // tu cola, en su orden (el primero, el que va antes)
+  const cola = () => applyOrder('cola', all('cola').map(e => ({ ...(e.v || {}), key: e.k, _t: e.t })));
+
   /* ---------- listas ---------- */
+  const field = (lid, f) => { const e = get('plx', lid + '|' + f); return e && e.v && e.v.s != null ? String(e.v.s) : ''; };
+  const setField = (lid, f, s) => { if (field(lid, f) !== (s || '')) add('plx', lid + '|' + f, null, { s: s || '' }); };
   function lists() {
     const out = [];
     for (const e of latest.values()) {
       if (e.y !== 'pl' || e.op === 'del') continue;
-      out.push({ id: e.k, name: (e.v && e.v.n) || 'Lista', t: e.t, items: [] });
+      out.push({ id: e.k, name: (e.v && e.v.n) || 'Lista', t: e.t, items: [], desc: field(e.k, 'desc'), cover: field(e.k, 'cover'), sort: field(e.k, 'sort') || 'manual' });
     }
     const by = new Map(out.map(l => [l.id, l]));
     for (const e of latest.values()) {
       if (e.y !== 'plv' || e.op !== 'add') continue;
       const [lid] = e.k.split('|');
       const l = by.get(lid);
-      if (l) l.items.push({ ...(e.v || {}), _t: e.t });
+      if (l) l.items.push({ ...(e.v || {}), key: e.k.slice(lid.length + 1), _t: e.t });
     }
-    for (const l of out) l.items.sort((a, b) => a._t - b._t);
+    for (const l of out) {
+      l.items = applyOrder(l.id, l.items);
+      // la portada: la elegida (si sigue en la lista) o la del primero
+      const c = l.cover && l.items.find(x => x.key === l.cover) || l.items[0];
+      l.thumb = c ? c.thumb || (c.id ? `https://i.ytimg.com/vi/${c.id}/hqdefault.jpg` : '') : '';
+      l.dur = l.items.reduce((a, x) => a + (+x.dur || 0), 0);
+    }
+    // (las que tocaste hace poco, primero)
+    for (const l of out) l.t = Math.max(l.t, ...l.items.map(x => x._t));
     return out.sort((a, b) => b.t - a.t);
   }
-  function newList(name) {
+  function newList(name, opts = {}) {
     const id = 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     add('pl', id, 'new', { n: name });
+    if (opts.desc) setField(id, 'desc', opts.desc);
+    if (opts.cover) setField(id, 'cover', opts.cover);
+    for (const m of opts.items || []) add('plv', id + '|' + m.key, 'add', m);
+    if (opts.items && opts.items.length > 1) setOrder(id, opts.items.map(m => m.key));
     return id;
   }
   const renameList = (id, name) => add('pl', id, 'name', { n: name });
@@ -147,6 +185,10 @@ const Journal = (() => {
       chId: v.channelId || v.chId || '', thumb: v.thumb || '', dur: v.dur || v.duration || 0, src: v.src || (v.lid ? 'local' : 'yt') };
   }
 
+  // lo que guarda un vídeo de una lista (sin lo que se añade al leerla)
+  const clean = v => { const o = { ...v }; delete o._t; return o; };
+
   return { load, add, get, isOn, toggle, all, setPos, pos, watched, lists, newList, renameList, deleteList, inList, setInList,
+    applyOrder, setOrder, cola, field, setField, clean,
     absorb, freshFrom, meta, events: () => doc.events, dev: () => doc.dev, saveNow: () => save(true) };
 })();

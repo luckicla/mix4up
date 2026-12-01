@@ -607,3 +607,61 @@ func pruneCache(size int64) {
 		total -= c.size
 	}
 }
+
+// cacheUsage: lo que ocupa ahora la caché de YouTube (para Ajustes)
+func cacheUsage() (bytes int64, files int) {
+	ytCache.Lock()
+	defer ytCache.Unlock()
+	for _, c := range ytCache.files {
+		c.mu.Lock()
+		if n := len(c.have); n > 0 {
+			bytes += c.size * int64(n-c.left) / int64(n)
+		}
+		c.mu.Unlock()
+		files++
+	}
+	return
+}
+
+// clearCache: vacía la caché (menos el vídeo que se está viendo, para no cortarlo)
+func clearCache() (freed int64) {
+	active, _ := ytActive.Load().(string)
+	ytCache.Lock()
+	var drop []*ytCacheFile
+	for _, c := range ytCache.files {
+		c.mu.Lock()
+		idle := time.Since(c.used)
+		c.mu.Unlock()
+		if c.id != active || idle > cacheIdle {
+			drop = append(drop, c)
+		}
+	}
+	ytCache.Unlock()
+	for _, c := range drop {
+		c.mu.Lock()
+		if n := len(c.have); n > 0 {
+			freed += c.size * int64(n-c.left) / int64(n)
+		}
+		c.mu.Unlock()
+		dropCache(c.key)
+	}
+	return
+}
+
+// /api/yt/cache/info (GET): cuánto ocupa · /api/yt/cache/clear (POST): vaciarla
+func cacheAPI(w http.ResponseWriter, r *http.Request) {
+	if strings.HasSuffix(r.URL.Path, "/clear") {
+		if r.Method != http.MethodPost {
+			http.Error(w, "usa POST", http.StatusMethodNotAllowed)
+			return
+		}
+		jsonOut(w, map[string]int64{"freed": clearCache()})
+		return
+	}
+	if !strings.HasSuffix(r.URL.Path, "/info") {
+		http.NotFound(w, r)
+		return
+	}
+	b, n := cacheUsage()
+	jsonOut(w, map[string]int64{"bytes": b, "files": int64(n), "max": cacheMax})
+}

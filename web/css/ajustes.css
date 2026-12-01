@@ -1,0 +1,198 @@
+/* ajustes (Mix4Up) — la página de Ajustes: índice a la izquierda (en el móvil, una fila de
+   botones arriba), buscador y una tarjeta por sección. Todo con las variables del tema. */
+
+/* ---------- arriba: el título y el buscador ---------- */
+.ajx-top { max-width: 1180px; gap: 16px; }
+.ajx-top h1 { margin: 0; font: 800 26px/1.1 var(--head); letter-spacing: -.3px; }
+.ajx-search { display: flex; align-items: center; gap: 8px; width: min(360px, 100%); height: 42px; padding: 0 14px; border-radius: 21px; background: var(--bg2); border: 1px solid var(--line); color: var(--fg2); cursor: text; transition: border-color .15s, box-shadow .15s; }
+.ajx-search:focus-within { border-color: var(--acc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 18%, transparent); }
+.ajx-search svg { width: 19px; height: 19px; }
+.ajx-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--fg); }
+.ajx-search input::placeholder { color: var(--fg2); }
+
+/* ---------- el esqueleto: índice + tarjetas ---------- */
+.settings.ajx { columns: auto; max-width: 1180px; display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 28px; align-items: start; }
+.ajx-body { min-width: 0; }
+
+/* el índice (pegado arriba al bajar) */
+.ajx-nav { position: sticky; top: 14px; display: flex; flex-direction: column; gap: 2px; padding: 2px 0; }
+.ajx-nav a { position: relative; display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 10px; color: var(--fg2); font-weight: 500; white-space: nowrap; transition: background .15s, color .15s, opacity .15s; }
+.ajx-nav a svg { width: 20px; height: 20px; transition: color .15s; }
+.ajx-nav a:hover { background: var(--bg2); color: var(--fg); }
+.ajx-nav a.on { background: color-mix(in srgb, var(--acc) 13%, transparent); color: var(--fg); font-weight: 650; }
+.ajx-nav a.on svg { color: var(--acc); }
+.ajx-nav a.on::before { content: ""; position: absolute; left: -2px; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--acc); }
+.ajx-nav a.dim { opacity: .35; }
+
+/* ---------- cada sección, una tarjeta ---------- */
+.settings.ajx .ajx-card { display: block; width: auto; background: var(--bg2); border: 1px solid var(--line); border-radius: calc(var(--r) + 6px); padding: 0; margin: 0 0 22px; break-inside: auto; overflow: hidden; }
+.ajx-head { display: flex; align-items: center; gap: 14px; padding: 18px 24px 16px; border-bottom: 1px solid var(--line); background: linear-gradient(100deg, color-mix(in srgb, var(--acc) 7%, transparent), transparent 60%); }
+.ajx-ic { flex: none; width: 42px; height: 42px; border-radius: min(14px, calc(var(--r) + 2px)); display: grid; place-items: center; background: color-mix(in srgb, var(--acc) 16%, transparent); color: var(--acc); }
+.ajx-ic svg { width: 22px; height: 22px; }
+.settings.ajx .ajx-head h2 { margin: 0; display: block; font: 700 17px/1.25 var(--head); letter-spacing: -.1px; }
+.ajx-head p { margin: 2px 0 0; color: var(--fg2); font-size: 13px; }
+.ajx-rows { padding: 2px 24px 8px; }
+
+/* los grupos dentro de una tarjeta */
+.ajx-grp { margin: 22px 0 2px; font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--fg2); }
+.ajx-rows > .ajx-grp:first-child { margin-top: 14px; }
+
+/* ---------- las filas ---------- */
+.ajx .set { display: flex; align-items: center; gap: 24px; padding: 15px 0; min-height: 60px; border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent); flex-wrap: nowrap; }
+.ajx .ajx-rows > .set:first-child, .ajx .ajx-grp + .set, .ajx .ajx-sync > .set:first-child { border-top: 0; }
+.ajx .set > span:first-child { flex: 1; min-width: 0; font-weight: 550; font-size: 14.5px; }
+.ajx .set small { margin-top: 3px; line-height: 1.45; font-weight: 400; font-size: 12.5px; max-width: 62ch; }
+.ajx .set > :not(:first-child) { flex: none; }
+.ajx .set > .switch { min-width: 0; }
+.ajx .set.wide { flex-direction: column; align-items: stretch; gap: 12px; }
+.ajx .set.wide > :not(:first-child) { flex: auto; }
+.ajx .set.tog { cursor: pointer; }
+.ajx .set .btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.ajx-out { display: none !important; }
+.ajx.searching .ajx-grp { display: none; }
+.ajx.searching .ajx-rows > .set:not(.ajx-out) ~ .set:not(.ajx-out) { border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent); }
+
+/* selectores */
+.ajx .set select { height: 38px; min-width: 210px; max-width: 280px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); padding: 0 12px; cursor: pointer; outline: 0; transition: border-color .15s; }
+.ajx .set select:hover, .ajx .set select:focus { border-color: color-mix(in srgb, var(--acc) 60%, var(--line)); }
+
+/* interruptores un poco más grandes */
+.ajx .switch i { width: 42px; height: 24px; border-radius: 12px; }
+.ajx .switch i::after { left: 3px; top: 3px; width: 18px; height: 18px; }
+.ajx .switch.on i::after { transform: translateX(18px); background: var(--accfg); }
+.ajx .switch.on i { background: var(--acc); }
+.ajx .switch:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; border-radius: 12px; }
+
+/* «elige uno» */
+.ajx-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 21px; background: var(--bg); border: 1px solid var(--line); }
+.ajx-seg button { height: 32px; padding: 0 14px; border-radius: 16px; color: var(--fg2); font-weight: 600; font-size: 13px; white-space: nowrap; transition: background .15s, color .15s; }
+.ajx-seg button:hover { color: var(--fg); background: var(--bg3); }
+.ajx-seg button.on { background: var(--acc); color: var(--accfg); }
+
+/* barras con su valor */
+.ajx-range { display: flex; align-items: center; gap: 12px; }
+.ajx .ajx-range input[type=range] { width: 200px; accent-color: var(--acc); }
+.ajx-val { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: var(--fg2); font-weight: 600; font-size: 13px; }
+
+/* rutas de carpetas */
+.ajx-code, .ajx-path code { font: 12.5px/1.4 ui-monospace, "Cascadia Code", Consolas, monospace; overflow-wrap: anywhere; }
+.ajx-code { display: inline-block; max-width: 420px; padding: 5px 9px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); color: var(--fg2); }
+.ajx .set > .ajx-path { display: flex; align-items: center; gap: 10px; font-weight: 400; }
+.ajx-path svg { width: 18px; height: 18px; color: var(--fg2); }
+.ajx-folders > .set { padding: 10px 0; min-height: 0; }
+.ajx-folders > .set:first-child { border-top: 0; }
+
+/* botones para borrar */
+.ajx .btn.ajx-danger { color: #e5484d; border-color: color-mix(in srgb, #e5484d 45%, var(--line)); }
+.ajx .btn.ajx-danger:hover { background: color-mix(in srgb, #e5484d 12%, transparent); filter: none; }
+
+/* ---------- cuenta ---------- */
+.ajx .set.ajx-who { gap: 16px; padding: 20px 0; }
+.ajx-who > img, .ajx-who > i { flex: none; width: 56px; height: 56px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: var(--bg3); color: var(--fg2); }
+.ajx .set.ajx-who > div:not(.btns) { flex: 1; min-width: 0; }
+.ajx-who b { font-size: 16px; margin-right: 8px; }
+.ajx-pill { display: inline-flex; align-items: center; gap: 6px; vertical-align: 2px; height: 22px; padding: 0 9px; border-radius: 11px; font-size: 11.5px; font-weight: 700; background: var(--bg3); color: var(--fg2); }
+.ajx-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.ajx-pill.ok { background: color-mix(in srgb, #22c55e 16%, transparent); color: #1fb257; }
+.ajx-pill.wait { background: color-mix(in srgb, #f5a524 18%, transparent); color: #d48806; }
+
+/* ---------- aspecto ---------- */
+.ajx-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.ajx-presets button { display: flex; flex-direction: column; gap: 7px; padding: 6px 6px 9px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); font-weight: 600; font-size: 13px; text-align: center; transition: border-color .15s, transform .15s; }
+.ajx-presets button:hover { border-color: var(--acc); transform: translateY(-1px); }
+.ajx-presets i { height: 40px; border-radius: 9px; display: flex; align-items: flex-end; gap: 4px; padding: 7px; border: 1px solid rgba(127,127,127,.18); }
+.ajx-presets b { width: 15px; height: 15px; border-radius: 50%; }
+.ajx .themes { padding-bottom: 0; }
+.ajx .themes button { border: 2px solid var(--line); transition: border-color .15s, transform .15s; }
+.ajx .themes button:hover { transform: translateY(-1px); }
+.ajx .themes button.sel { border-color: var(--acc); }
+.ajx-colors { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.ajx .swatches button { width: 32px; height: 32px; box-shadow: inset 0 0 0 1px rgba(127,127,127,.3); transition: transform .12s; }
+.ajx .swatches button:hover { transform: scale(1.1); }
+.ajx .swatches button.sel { border: 0; box-shadow: 0 0 0 2px var(--bg2), 0 0 0 4px var(--fg); }
+.ajx-pick { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 5px; border-radius: 18px; border: 1px solid var(--line); background: var(--bg); font-weight: 600; font-size: 13px; cursor: pointer; }
+.ajx-pick:hover { border-color: var(--acc); }
+.ajx .ajx-pick input[type=color] { width: 26px; height: 26px; border-radius: 50%; overflow: hidden; padding: 0; border: 0; cursor: pointer; -webkit-appearance: none; appearance: none; background: none; }
+.ajx-pick input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.ajx-pick input[type=color]::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.ajx-pick input[type=color]::-moz-color-swatch { border: 0; border-radius: 50%; }
+
+/* ---------- subtítulos: cómo se ven ---------- */
+.ajx-cue { display: flex; align-items: flex-end; justify-content: center; height: 120px; margin: 4px 0 16px; padding-bottom: 14px; border-radius: calc(var(--r) * .8 + 2px); font-size: 17px;
+  background: radial-gradient(circle at 25% 30%, rgba(255,180,120,.45), transparent 45%), radial-gradient(circle at 80% 20%, rgba(90,140,255,.5), transparent 50%), linear-gradient(160deg, #2b3550, #10131c); }
+.ajx-cue span { font-size: var(--cue, 100%); background: rgba(0,0,0,.78); color: #fff; padding: 2px 9px; border-radius: 4px; line-height: 1.35; transition: font-size .15s; }
+
+/* ---------- atajos de teclado ---------- */
+.ajx-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 4px 28px; padding: 14px 0 10px; }
+.ajx-kbd { display: flex; align-items: center; gap: 14px; padding: 7px 0; }
+.ajx-kbd > span { flex: none; display: flex; align-items: center; gap: 4px; min-width: 96px; }
+.ajx-kbd small { color: var(--fg2); font-size: 13px; }
+.ajx-kbd em { font-style: normal; color: var(--fg2); }
+.ajx kbd { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 7px; background: var(--bg); border: 1px solid var(--line); border-bottom-width: 2px; font: 600 12px/1 ui-monospace, "Cascadia Code", Consolas, monospace; color: var(--fg); }
+
+/* ---------- sin shorts ---------- */
+.ajx-stat { display: flex; flex-direction: column; align-items: center; min-width: 84px; max-width: 120px; text-align: center; padding: 6px 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); color: var(--fg2); font-size: 11px; font-weight: 600; }
+.ajx-stat b { font: 800 22px/1.1 var(--head); color: var(--acc); }
+
+/* ---------- avanzado ---------- */
+.ajx-about { display: flex; align-items: center; gap: 14px; margin-top: 6px; padding: 16px 0 10px; border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent); }
+.ajx-about img { width: 40px; height: 40px; }
+.ajx-about small { display: block; color: var(--fg2); font-size: 12.5px; }
+.ajx-paste { width: 100%; margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); font: 12px/1.4 ui-monospace, Consolas, monospace; resize: vertical; }
+
+/* nada coincide con la búsqueda */
+.ajx-none { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 60px 20px; text-align: center; color: var(--fg2); }
+.ajx-none svg { width: 44px; height: 44px; opacity: .6; }
+.ajx-none b { color: var(--fg); font-size: 16px; }
+
+/* ---------- pantallas medianas ---------- */
+@media (max-width: 1100px) and (min-width: 761px) {
+  .settings.ajx { grid-template-columns: 60px minmax(0, 1fr); gap: 18px; }
+  .ajx-nav a { justify-content: center; padding: 0; }
+  .ajx-nav a span { display: none; }
+  .ajx-nav a.on::before { left: -6px; }
+}
+
+/* ---------- móvil ---------- */
+@media (max-width: 760px) {
+  .ajx-top { flex-direction: column; align-items: stretch; gap: 10px; }
+  .ajx-top h1 { font-size: 22px; }
+  .ajx-search { width: 100%; height: 44px; border-radius: 22px; }
+  .settings.ajx { display: block; }
+  /* el índice: una fila de botones que se desliza, pegada arriba */
+  .ajx-nav { position: sticky; top: 0; z-index: 6; flex-direction: row; gap: 8px; overflow-x: auto; margin: 0 -12px 12px; padding: 8px 12px 10px; background: color-mix(in srgb, var(--bg) 97%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); scrollbar-width: none; }
+  .ajx-nav::-webkit-scrollbar { display: none; }
+  .ajx-nav a { flex: none; height: 36px; padding: 0 14px 0 11px; gap: 7px; border-radius: 18px; background: var(--bg2); border: 1px solid var(--line); font-size: 13px; }
+  .ajx-nav a svg { width: 17px; height: 17px; }
+  .ajx-nav a.on { background: var(--acc); border-color: var(--acc); color: var(--accfg); }
+  .ajx-nav a.on svg { color: var(--accfg); }
+  .ajx-nav a.on::before { display: none; }
+  .ajx-nav a.dim { display: none; }
+  .settings.ajx .ajx-card { border-radius: 18px; margin-bottom: 14px; }
+  .ajx-head { padding: 14px 16px 12px; gap: 12px; }
+  .ajx-ic { width: 38px; height: 38px; }
+  .ajx-rows { padding: 0 16px 6px; }
+  .ajx .set { gap: 10px 14px; padding: 14px 0; min-height: 56px; flex-wrap: wrap; }
+  .ajx .set > span:first-child { flex: 1 1 100%; }
+  .ajx .set.tog { flex-wrap: nowrap; }
+  .ajx .set.tog > span:first-child { flex: 1; }
+  .ajx .set:not(.tog) > :not(:first-child) { flex: 1 1 100%; }
+  .ajx .set.wide { flex-wrap: nowrap; }
+  .ajx .set.wide > :not(:first-child) { flex: none; }
+  .ajx .set .btns { justify-content: flex-start; }
+  .ajx .set > .btn, .ajx .set > a.btn { flex: none !important; }
+  .ajx .set select { width: 100%; max-width: none; min-width: 0; height: 44px; }
+  .ajx-seg { display: flex; }
+  .ajx-seg button { flex: 1; height: 36px; padding: 0 8px; }
+  .ajx .ajx-range input[type=range] { flex: 1; width: auto; }
+  .ajx .switch i { width: 48px; height: 28px; border-radius: 14px; }
+  .ajx .switch i::after { width: 22px; height: 22px; }
+  .ajx .switch.on i::after { transform: translateX(20px); }
+  .ajx-code { max-width: 100%; }
+  .ajx .set.ajx-who { flex-wrap: wrap; }
+  .ajx .set.ajx-who > div:not(.btns) { flex: 1 1 calc(100% - 72px) !important; }
+  .ajx .set.ajx-who > img, .ajx .set.ajx-who > i { flex: none !important; }
+  .ajx-presets { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+  .ajx-keys { grid-template-columns: 1fr; }
+  .ajx-stat { flex-direction: row; gap: 8px; justify-content: center; }
+}

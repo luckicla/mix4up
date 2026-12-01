@@ -150,8 +150,10 @@ function createWindow() {
     if (!url.startsWith(URL) && !url.startsWith('file:')) { e.preventDefault(); shell.openExternal(url); }
   });
   win.on('closed', () => { win = null; });
-  const maxState = () => { if (win) win.webContents.send('shell-win', { max: win.isMaximized(), full: win.isFullScreen() }); };
-  win.on('maximize', maxState); win.on('unmaximize', maxState);
+  // cómo está la ventana (la página pinta el botón de maximizar/restaurar y apaga los botones sin el foco)
+  const maxState = () => { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('shell-win', { max: win.isMaximized(), full: win.isFullScreen(), focused: win.isFocused() }); };
+  win.on('maximize', maxState); win.on('unmaximize', maxState); win.on('restore', maxState);
+  win.on('focus', maxState); win.on('blur', maxState);
   win.on('enter-full-screen', maxState); win.on('leave-full-screen', maxState);
   win.on('enter-html-full-screen', maxState); win.on('leave-html-full-screen', maxState);
 }
@@ -210,7 +212,7 @@ ipcMain.handle('shell', async (_e, what, arg) => {
       if (arg === 'min') win.minimize();
       else if (arg === 'max') win.isMaximized() ? win.unmaximize() : win.maximize();
       else if (arg === 'close') win.close();
-      return { max: win.isMaximized(), full: win.isFullScreen() };
+      return { max: win.isMaximized(), full: win.isFullScreen(), focused: win.isFocused() };
     case 'info': return { version: app.getVersion(), portable, dir: portableDir, platform: process.platform };
     case 'check': checkUpdates(true); return updState;
     case 'install': return installUpdate();
