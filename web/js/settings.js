@@ -158,6 +158,7 @@ const SettingsPage = (() => {
       sel('quality', 'Calidad de YouTube', 'La que se elige al abrir un vídeo (luego se puede cambiar en ⚙).', [['max', 'La máxima'], ['auto', 'Automática (según la pantalla)'], ['2160', '4K'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']]),
       sel('qualityCap', 'Calidad automática como mucho', 'Solo con «Automática», para no gastar datos de más.', [[2160, '4K'], [1440, '1440p'], [1080, '1080p'], [720, '720p'], [480, '480p']]),
       sel('speed', 'Velocidad', '', [[0.75, '0,75×'], [1, 'Normal'], [1.25, '1,25×'], [1.5, '1,5×'], [2, '2×']]),
+      sel('audioLang', 'Idioma del audio', 'En los vídeos con varios idiomas (doblados). Se puede cambiar en cada vídeo desde ⚙.', [['orig', 'El original del vídeo'], ['es', 'Español'], ['en', 'Inglés'], ['ca', 'Catalán'], ['fr', 'Francés'], ['pt', 'Portugués'], ['it', 'Italiano'], ['de', 'Alemán'], ['ja', 'Japonés']]),
       sw('subs', 'Subtítulos activados', 'Si el vídeo los tiene.'),
       sel('subLang', 'Idioma de los subtítulos', '', [['es', 'Español'], ['en', 'Inglés'], ['ca', 'Catalán'], ['fr', 'Francés'], ['pt', 'Portugués'], ['it', 'Italiano'], ['de', 'Alemán']]),
       ANDROID ? sw('fillScreen', 'Llenar la pantalla en pantalla completa', 'Sin bordes negros, también por la zona de la cámara. Pellizca el vídeo para cambiarlo al momento.') : '',

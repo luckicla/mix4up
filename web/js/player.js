@@ -76,6 +76,7 @@ const Player = (() => {
   let loopOne = false;    // repetir este vídeo una y otra vez
   let twin = false;       // en segundo plano: el sonido sigue por su cuenta (el vídeo, en pausa)
   let pendingStart = 0;
+  let ourPauseAt = 0;     // cuándo pausó Mix4Up por su cuenta (cambiar de vídeo, de calidad…)
   const backStack = [];   // lo que viste antes (botón «anterior»)
   let goingBack = false;
   const master = () => split ? audio : video;
@@ -91,8 +92,8 @@ const Player = (() => {
     goingBack = false;
     stopAll();
     item = { ...it };
-    stuckAt = 0; stuckT = -1; stuckStep = 0; lastErrAt = 0; clearTimeout(upT); keepAlso = [];
-    info = null; split = false; twin = false; pendingStart = 0; compat = false; cacheP = 0; offset = 0; tries = 0; histDone = false; ytMarked = false; startedAt = 0;
+    stuckAt = 0; stuckT = -1; stuckStep = 0; kicks = 0; lastErrAt = 0; clearTimeout(upT); keepAlso = [];
+    info = null; audioPick = null; split = false; twin = false; pendingStart = 0; compat = false; cacheP = 0; offset = 0; tries = 0; histDone = false; ytMarked = false; startedAt = 0;
     ab = { a: null, b: null }; updateAB();
     clearErr(); hideResume(); hideNextUp();
     el.classList.remove('started');
@@ -120,7 +121,7 @@ const Player = (() => {
   }
 
   function stopAll() {
-    want = false;
+    want = false; ourPauseAt = Date.now();
     for (const m of [video, audio]) { try { m.pause(); m.removeAttribute('src'); m.load(); } catch {} }
     for (const t of [...video.querySelectorAll('track')]) t.remove();
     subTracks = []; curSub = null;
@@ -146,6 +147,7 @@ const Player = (() => {
     }).catch(() => {});
   }
   function startCompat(t) {
+    ourPauseAt = Date.now();
     if (ANDROID) throw new Error('Este formato no se puede ver en el móvil. Pásalo a MP4 o ábrelo con otra app.');
     compat = true; offset = t || 0;
     video.src = '/compat/' + item.lid + '?t=' + offset.toFixed(1);
@@ -213,13 +215,49 @@ const Player = (() => {
     for (const f of info.formats) if ((f.kind === 'v' || f.kind === 'av') && f.h && codecOK(f)) hs.add(f.h);
     return [...hs].sort((a, b) => b - a);
   }
+  // las pistas de sonido que se pueden poner (una por idioma), la original primero
+  const audioOK = f => f.kind === 'a' && (f.ext === 'm4a' || (f.ext === 'webm' && canPlay('audio/webm; codecs="opus"')));
+  const isOrig = f => f.orig || /original/i.test(f.note || '');
+  const langOf = f => (f.lang || '').toLowerCase().split(/[-_.]/)[0];
+  function audioTracks() {
+    if (!info) return [];
+    const by = new Map();
+    for (const f of info.formats.filter(audioOK)) {
+      const k = isOrig(f) ? 'orig' : (langOf(f) || f.note || 'x');
+      (by.get(k) || by.set(k, []).get(k)).push(f);
+    }
+    const out = [...by.entries()].map(([k, fs]) => {
+      const f = fs[0];
+      let name = (f.note || '').replace(/\s*\((original|default)\)\s*/ig, ' ').replace(/,?\s*(low|medium|high|ultralow)\b.*$/i, '').trim();
+      if (!name || /^(low|medium|high|tiny|ultralow)$/i.test(name)) name = langName(langOf(f)) || 'Sonido';
+      return { key: k, lang: langOf(f), name, orig: k === 'orig', fs };
+    });
+    return out.sort((a, b) => (b.orig ? 1 : 0) - (a.orig ? 1 : 0) || a.name.localeCompare(b.name));
+  }
+  const langName = l => { if (!l) return ''; try { const n = new Intl.DisplayNames(['es'], { type: 'language' }).of(l); return n ? n[0].toUpperCase() + n.slice(1) : l; } catch { return l; } };
+  let audioPick = null; // la pista elegida a mano para este vídeo (clave de audioTracks)
   function bestAudio() {
-    const as = info.formats.filter(f => f.kind === 'a' && (f.ext === 'm4a' || (f.ext === 'webm' && canPlay('audio/webm; codecs="opus"'))));
-    if (!as.length) return null;
-    const orig = as.filter(f => /original|default/i.test(f.note || ''));
-    const pool = orig.length ? orig : as.filter(f => !f.lang || f.lang.startsWith('es')).length ? as.filter(f => !f.lang || f.lang.startsWith('es')) : as;
+    const tracks = audioTracks();
+    if (!tracks.length) return null;
+    const want2 = audioPick || Settings.get().audioLang || 'orig';
+    let tr = tracks.find(t => t.key === want2) || tracks.find(t => want2 !== 'orig' && t.lang && t.lang === want2);
+    // si no está el que quieres: el original; si YouTube no dice cuál es, el que no es doblaje
+    // (antes se cogía el de más calidad, que podía ser cualquier doblaje: pastún, hindi…)
+    if (!tr) tr = tracks.find(t => t.orig) || tracks.find(t => t.fs.every(f => !f.dub) && !t.lang) || tracks.find(t => t.fs.every(f => !f.dub)) ||
+      tracks.find(t => t.lang === (Settings.get().subLang || 'es')) || tracks.find(t => t.lang === 'en') || tracks[0];
     // (en el móvil, el más ligero de los buenos)
-    return pool.sort((a, b) => (ANDROID ? (a.ext === 'm4a' ? -1 : 1) - (b.ext === 'm4a' ? -1 : 1) : 0) || (b.tbr || 0) - (a.tbr || 0))[0];
+    return [...tr.fs].sort((a, b) => (ANDROID ? (a.ext === 'm4a' ? -1 : 1) - (b.ext === 'm4a' ? -1 : 1) : 0) || (b.tbr || 0) - (a.tbr || 0))[0];
+  }
+  function setAudioTrack(key) {
+    audioPick = key;
+    if (!qual || !qual.a || !info) return;
+    const a = bestAudio();
+    if (!a || a.id === qual.a.id) return;
+    const t = now();
+    qual = { ...qual, a };
+    audio.removeAttribute('src');
+    split = false; // (para que applyQuality vuelva a poner el sonido)
+    applyQuality(t, false);
   }
   function pickQuality(q) {
     const hs = heights();
@@ -238,7 +276,7 @@ const Player = (() => {
     throw new Error('YouTube no dio ninguna calidad que se pueda ver aquí.');
   }
   function applyQuality(start, keepTime) {
-    cacheP = 0;
+    cacheP = 0; ourPauseAt = Date.now();
     const t = keepTime ? now() : start;
     const wasSplit = split && !twin;
     twin = false;
@@ -263,7 +301,9 @@ const Player = (() => {
   function setStart(t, m = video) {
     if (m === video) pendingStart = t || 0;
     if (!t) return;
-    const go = () => { try { m.currentTime = t; } catch {} };
+    const seq = loadSeq, src = m.getAttribute('src');
+    // (si para entonces ya es otro vídeo, nada: antes podía mandar el nuevo al minuto donde ibas en el anterior)
+    const go = () => { if (seq !== loadSeq || m.getAttribute('src') !== src) return; try { m.currentTime = t; } catch {} };
     if (m.readyState >= 1) go(); else m.addEventListener('loadedmetadata', go, { once: true });
   }
   function playMaybe() {
@@ -277,6 +317,7 @@ const Player = (() => {
   // vídeos: el sonido pasa a seguir solo y la imagen se pone al día al volver
   function goTwin() {
     if (split || compat || !item || !video.getAttribute('src')) return;
+    ourPauseAt = Date.now();
     const t = video.readyState >= 1 ? video.currentTime : pendingStart;
     twin = true; split = true;
     audio.src = video.getAttribute('src');
@@ -319,6 +360,7 @@ const Player = (() => {
 
   /* ---------- sincronizar imagen y sonido ---------- */
   let holding = false; // el sonido espera a que la imagen esté lista
+  let lastResync = 0;
   let bgFlag = false; // la app del móvil avisa: estás fuera de la app (la página sigue «visible» para no pararse)
   const bgHidden = () => (document.hidden || bgFlag) && !document.pictureInPictureElement && !document.body.classList.contains('pip');
   function setBg(on) {
@@ -350,10 +392,23 @@ const Player = (() => {
     if (video.paused && !video.ended) video.play().catch(() => {});
     const d = video.currentTime - audio.currentTime;
     const rate = audio.playbackRate;
-    if (Math.abs(d) > 0.45) { try { video.currentTime = audio.currentTime + 0.08; } catch {} video.playbackRate = rate; }
+    // (un salto de la imagen como mucho cada 2 s: saltar sin parar la dejaba «cargando» y el sonido esperándola para siempre)
+    if (Math.abs(d) > 0.45 && Date.now() - lastResync > 2000) { lastResync = Date.now(); try { video.currentTime = audio.currentTime + 0.08; } catch {} video.playbackRate = rate; }
+    else if (Math.abs(d) > 0.45) video.playbackRate = rate * (d > 0 ? 0.85 : 1.15);
     else if (Math.abs(d) > 0.05) video.playbackRate = rate * (d > 0 ? 0.94 : 1.06);
     else if (video.playbackRate !== rate) video.playbackRate = rate;
   }, 200);
+  // quieres que suene pero está en pausa sin motivo (un play() que el navegador cortó al cambiar de vídeo…):
+  // se vuelve a dar a reproducir solo, sin tener que pulsar el espacio
+  let lastPlayTry = 0;
+  setInterval(() => {
+    if (!item || !want || holding || el.querySelector('.perr')) return;
+    const m = master();
+    if (!m.getAttribute('src') || !m.paused || m.ended || m.readyState < 2 || Date.now() - lastPlayTry < 1500) return;
+    lastPlayTry = Date.now();
+    m.play().catch(() => {});
+  }, 700);
+
   // en segundo plano solo el sonido; al volver, la imagen en su sitio
   document.addEventListener('visibilitychange', () => {
     if (!split && want) twinIfHidden();
@@ -365,7 +420,12 @@ const Player = (() => {
   /* ---------- eventos del que manda ---------- */
   for (const m of [video, audio]) {
     m.addEventListener('playing', () => { if (m !== master()) return; el.classList.add('started'); el.classList.remove('waiting'); setPlayIcon(); if (!startedAt) { startedAt = Date.now(); if (!el.classList.contains('idle')) wake(2500); } nativeNow(); });
-    m.addEventListener('pause', () => { if (m !== master() || holding) return; setPlayIcon(); savePos(true); nativeNow(); });
+    m.addEventListener('pause', () => {
+      if (m !== master() || holding) return;
+      // una pausa que no es de Mix4Up (el sistema, una llamada…): se respeta
+      if (want && Date.now() - ourPauseAt > 600 && !m.ended && m.getAttribute('src')) want = false;
+      setPlayIcon(); savePos(true); nativeNow();
+    });
     m.addEventListener('waiting', () => { if (m === master()) el.classList.add('waiting'); });
     m.addEventListener('canplay', () => { if (m === master()) el.classList.remove('waiting'); });
     m.addEventListener('timeupdate', () => { if (m === master()) tick(); });
@@ -382,11 +442,15 @@ const Player = (() => {
   let stuckAt = 0, stuckT = -1, stuckStep = 0, stuckFix = 0;
   setInterval(() => {
     // (no basta con mirar si está «cargando»: con imagen y sonido por separado, el sonido puede quedarse esperando a la imagen sin aviso)
-    if (!item || item.src !== 'yt' || !info || !qual || !want || master().ended || document.hidden || el.querySelector('.perr')) { stuckAt = 0; return; }
+    if (!item || !want || master().ended || document.hidden || el.querySelector('.perr') || (item.src === 'yt' && (!info || !qual))) { stuckAt = 0; return; }
     const t = now();
-    if (t !== stuckT) { stuckT = t; stuckAt = Date.now(); if (stuckStep && Date.now() - stuckFix > 45000) stuckStep = 0; return; }
+    if (t !== stuckT) { stuckT = t; stuckAt = Date.now(); kicks = 0; if (stuckStep && Date.now() - stuckFix > 45000) stuckStep = 0; return; }
     if (!stuckAt) { stuckAt = Date.now(); return; }
     const secs = (Date.now() - stuckAt) / 1000;
+    // parado con el vídeo ya bajado: un «empujón» (pausa, el mismo sitio y otra vez a sonar), lo que antes
+    // había que hacer a mano dándole al espacio varias veces; si ni así, lo de siempre (volver a pedirlo…)
+    if (secs >= 3 && kicks < 4 && Date.now() - lastKick > 2500) { kick(t); return; }
+    if (item.src !== 'yt') return;
     const limit = el.classList.contains('started') ? 20 : 12;
     if (secs < limit) return;
     stuckAt = Date.now(); stuckFix = Date.now();
@@ -406,6 +470,18 @@ const Player = (() => {
     }
     showErr('YouTube no está mandando este vídeo. Prueba a reintentar.');
   }, 2000);
+
+  let kicks = 0, lastKick = 0;
+  function kick(t) {
+    kicks++; lastKick = Date.now(); ourPauseAt = Date.now();
+    diag(`empujón ${item && item.id} en ${t.toFixed(1)}s (listo ${video.readyState}/${audio.readyState})`);
+    holding = false;
+    for (const m of split ? [audio, video] : [video]) {
+      try { m.pause(); } catch {}
+      try { m.currentTime = split && m === video ? t : (compat ? t - offset : t); } catch {}
+    }
+    playMaybe();
+  }
 
   // bajar a 360p (imagen y sonido juntos) un rato; al minuto, si el vídeo sigue, se vuelve a la calidad de antes
   let lastErrAt = 0, upT = 0, keepAlso = [];
@@ -532,7 +608,7 @@ const Player = (() => {
     savePos(true);
     M4.emit('player:ended', item);
     if (sleep && sleep.end === 'video') { fireSleep(); return; }
-    if (ab.a != null && ab.b == null) { seek(ab.a); return; }
+    if (ab.a != null && ab.b == null) { seek(ab.a); play(); return; }
     if (loopOne) { seek(0); play(); return; }
     if (Settings.get().autoplay && queue[0]) next();
     else { want = false; setPlayIcon(); }
@@ -704,6 +780,7 @@ const Player = (() => {
       add(
         item && item.src === 'yt' ? row('hd', 'Calidad', qLabel, () => openMenu('quality'), { sub: 1 }) : '',
         row('speed', 'Velocidad', rate === 1 ? 'Normal' : rate + '×', () => openMenu('speed'), { sub: 1 }),
+        item && item.src === 'yt' && qual && qual.a && audioTracks().length > 1 ? row('lang', 'Idioma del audio', (audioTracks().find(t => t.fs.some(f => f.id === qual.a.id)) || {}).name || '', () => openMenu('audio'), { sub: 1 }) : '',
         subTracks.length ? row('cc', 'Subtítulos', curSub != null ? subTracks[curSub].label : 'No', () => openMenu('subs'), { sub: 1 }) : '',
         row('moon', 'Temporizador para dormir', sleep ? sleepLabel() : 'No', () => openMenu('sleep'), { sub: 1 }),
         h('div.msep'),
@@ -726,6 +803,17 @@ const Player = (() => {
         const tag = x >= 2160 ? '4K' : x >= 1440 ? 'QHD' : x >= 1080 ? 'Full HD' : x >= 720 ? 'HD' : '';
         add(row(null, x + 'p' + (f ? '60' : ''), tag, () => { setQuality(String(x)); closeMenu(); }, { sel: qual && !qual.auto && !qual.max && qual.h === x }));
       }
+    } else if (which === 'audio') {
+      add(back('Idioma del audio'));
+      for (const tr of audioTracks()) {
+        const sel = qual && qual.a && tr.fs.some(f => f.id === qual.a.id);
+        add(row(null, tr.name, tr.orig ? 'Original' : tr.fs.some(f => f.dub) ? 'Doblado' : '', () => { setAudioTrack(tr.key); closeMenu(); toast('Audio: ' + tr.name); }, { sel }));
+      }
+      const pref = Settings.get().audioLang || 'orig';
+      const cur = qual && qual.a && audioTracks().find(t => t.fs.some(f => f.id === qual.a.id));
+      if (cur) add(h('div.msep'), row('check', 'Usar siempre este idioma', pref === cur.key || (cur.lang && pref === cur.lang) ? 'Sí' : '', () => {
+        Settings.set({ audioLang: cur.orig ? 'orig' : cur.lang || cur.key }); toast(cur.orig ? 'Siempre en el idioma original' : 'Siempre en ' + cur.name + ' cuando lo haya'); closeMenu();
+      }));
     } else if (which === 'speed') {
       add(back('Velocidad'));
       const big = h('div.spbig', null, rate === 1 ? 'Normal' : rate.toFixed(2).replace(/0$/, '') + '×');
