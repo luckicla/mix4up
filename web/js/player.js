@@ -223,7 +223,7 @@ const Player = (() => {
     if (!info) return [];
     const by = new Map();
     for (const f of info.formats.filter(audioOK)) {
-      const k = isOrig(f) ? 'orig' : (langOf(f) || f.note || 'x');
+      const k = isOrig(f) ? 'orig' : (langOf(f) || 'x'); // (sin idioma: todas juntas, la de más calidad gana)
       (by.get(k) || by.set(k, []).get(k)).push(f);
     }
     const out = [...by.entries()].map(([k, fs]) => {
@@ -423,7 +423,7 @@ const Player = (() => {
     m.addEventListener('pause', () => {
       if (m !== master() || holding) return;
       // una pausa que no es de Mix4Up (el sistema, una llamada…): se respeta
-      if (want && Date.now() - ourPauseAt > 600 && !m.ended && m.getAttribute('src')) want = false;
+      if (want && Date.now() - ourPauseAt > 600 && !m.ended && m.getAttribute('src') && !(ANDROID && (document.hidden || bgFlag))) want = false;
       setPlayIcon(); savePos(true); nativeNow();
     });
     m.addEventListener('waiting', () => { if (m === master()) el.classList.add('waiting'); });
@@ -449,7 +449,8 @@ const Player = (() => {
     const secs = (Date.now() - stuckAt) / 1000;
     // parado con el vídeo ya bajado: un «empujón» (pausa, el mismo sitio y otra vez a sonar), lo que antes
     // había que hacer a mano dándole al espacio varias veces; si ni así, lo de siempre (volver a pedirlo…)
-    if (secs >= 3 && kicks < 4 && Date.now() - lastKick > 2500) { kick(t); return; }
+    const have = () => { const m = master(); if (m.readyState >= 2 || cacheP > 0.97) return true; for (let i = 0; i < m.buffered.length; i++) if (m.buffered.start(i) <= m.currentTime && m.buffered.end(i) > m.currentTime + 0.5) return true; return false; };
+    if (secs >= 3 && kicks < 4 && !dragging && Date.now() - lastKick > 2500 && have()) { kick(t); return; }
     if (item.src !== 'yt') return;
     const limit = el.classList.contains('started') ? 20 : 12;
     if (secs < limit) return;
