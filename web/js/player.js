@@ -586,7 +586,7 @@ const Player = (() => {
     if (Date.now() - lastTick > 1000) {
       lastTick = Date.now();
       savePos(false);
-      if (!histDone && startedAt && Date.now() - startedAt > 10000) {
+      if (!histDone && startedAt && Date.now() - startedAt > 10000 && !Settings.get().histPause) {
         histDone = true;
         Journal.add('hist', key, 'add', Journal.meta(item));
       }
@@ -595,7 +595,7 @@ const Player = (() => {
         api('/api/yt/watched?id=' + item.id, { method: 'POST' }).catch(() => {});
       }
       sleepTick();
-      if (d && d - t < 12 && d - t > 0 && Settings.get().autoplay && !sleep?.end?.toString().includes('video') && queue[0]) showNextUp(queue[0], Math.ceil(d - t));
+      if (d && d - t < 12 && d - t > 0 && Settings.get().autoplay && Settings.get().nextUpCard !== false && !sleep?.end?.toString().includes('video') && queue[0]) showNextUp(queue[0], Math.ceil(d - t));
     }
   }
   function savePos(force) {
@@ -1002,7 +1002,7 @@ const Player = (() => {
 
   // en el móvil, los gestos de YouTube:
   //  · un toque: enseña u oculta los botones
-  //  · dos toques a la izquierda o a la derecha: −10 / +10 s (y cada toque más, otros 10)
+  //  · dos toques a la izquierda o a la derecha: −10 / +10 s (o lo que digan los Ajustes; y cada toque más, otro salto)
   //  · mantener pulsado: a 2× mientras no sueltes
   //  · deslizar hacia abajo: el vídeo baja y se queda pequeño (sigue sonando)
   //  · deslizar hacia arriba: pantalla completa
@@ -1148,7 +1148,7 @@ const Player = (() => {
     const x = (t.clientX - r.left) / r.width;
     const side = x < SKIP_ZONE ? -1 : x > 1 - SKIP_ZONE ? 1 : 0;
     const n = Date.now();
-    // ya saltando: cada toque en el mismo lado son otros 10 s
+    // ya saltando: cada toque en el mismo lado es otro salto
     if (seekMode && side === seekMode) { clearTimeout(tapT); doSkip(side); return; }
     if (side && side === lastSide && n - lastTap < 300) { clearTimeout(tapT); doSkip(side); return; }
     seekMode = 0;
@@ -1158,11 +1158,13 @@ const Player = (() => {
     const single = () => { if (ctlShown() && !el.classList.contains('paused') && Date.now() - shownAt > 400) hideCtl(); else wake(); };
     if (side) tapT = setTimeout(single, 280); else single();
   });
+  // el salto de los dos toques y de J / L (Ajustes → Reproducción)
+  const step = () => +Settings.get().seekStep || 10;
   function doSkip(side) {
     if (!item) return;
     if (seekMode !== side) { seekMode = side; seekAcc = 0; }
-    seekAcc += 10;
-    skip(side * 10);
+    seekAcc += step();
+    skip(side * step());
     hideCtl();
     M4.haptic('tick');
     const rp = side < 0 ? ripL : ripR, other = side < 0 ? ripR : ripL;
@@ -1193,8 +1195,8 @@ const Player = (() => {
     if (k === ' ' || k === 'k') { toggle(); done(); }
     else if (k === 'ArrowLeft') { skip(-5); flashSeek(-5); done(); }
     else if (k === 'ArrowRight') { skip(5); flashSeek(5); done(); }
-    else if (k === 'j') { skip(-10); flashSeek(-10); done(); }
-    else if (k === 'l') { skip(10); flashSeek(10); done(); }
+    else if (k === 'j') { skip(-step()); flashSeek(-step()); done(); }
+    else if (k === 'l') { skip(step()); flashSeek(step()); done(); }
     else if (k === 'ArrowUp') { setVolume(+Settings.get().volume + 0.05); done(); }
     else if (k === 'ArrowDown') { setVolume(+Settings.get().volume - 0.05); done(); }
     else if (k === 'f') { toggleFS(); done(); }
@@ -1274,7 +1276,7 @@ const Player = (() => {
     else if (cmd.startsWith('seek:')) seek(+cmd.slice(5));
   }
 
-  M4.on('settings', p => { if ('volume' in p || 'muted' in p) applyVolume(); if ('theater' in p) bTheater.classList.toggle('on', !!Settings.get().theater); });
+  M4.on('settings', p => { if ('volume' in p || 'muted' in p) applyVolume(); if ('subSize' in p) applyCue(); if ('theater' in p) bTheater.classList.toggle('on', !!Settings.get().theater); });
   // pantalla completa como YouTube: el vídeo entero con bordes negros (pellizcar lo amplía)
   M4.on('ready', () => { if (!Settings.get().fsFitV1) Settings.set({ fillScreen: false, fsFitV1: 1 }, true); el.classList.toggle('fill', !!Settings.get().fillScreen); });
   M4.on('ready', () => { rate = +Settings.get().speed || 1; applySpeed(); applyVolume(); applyCue(); bTheater.classList.toggle('on', !!Settings.get().theater); });

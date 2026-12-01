@@ -416,6 +416,9 @@ const App = (() => {
 
   async function boot() {
     await M4.Settings.load();
+    // la página con la que se abre Mix4Up (Ajustes → Inicio)
+    const START = { subs: '/subs', local: '/local', cola: '/cola' }[Settings.get().startPage];
+    if (START && (!location.hash || location.hash === '#/')) history.replaceState(null, '', '#' + START);
     await Journal.load();
     M4.emit('ready');
     const info = await api('/api/info').catch(() => ({}));

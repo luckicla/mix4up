@@ -354,7 +354,7 @@ const Views = (() => {
     }
 
     // seguir viendo: en el móvil, una fila que se desliza (no una miniatura que ocupa toda la pantalla)
-    const cont = continueItems();
+    const cont = Settings.get().homeContinue === false ? [] : continueItems();
     if (cont.length) {
       const sh = (title, ic, body, more) => h('section.shelf', null, h('div.shelfhead', null, h('h2', null, icon(ic), title), more || ''), body);
       box.append(sh('Seguir viendo', 'history', mob ? h('div.hscroll', null, cont.map(it => card(it))) : grid(cont), h('a.more2', { href: '#/history' }, 'Ver todo')));
@@ -372,12 +372,12 @@ const Views = (() => {
     const start = f => {
       if (cur) cur.stop();
       feedBox.replaceChildren();
-      cur = infinite(feedBox, f, { empty, skel: mob ? 3 : 8, onFirst: () => paintChips(f) });
+      cur = infinite(feedBox, unwatched(f), { empty, skel: mob ? 3 : 8, onFirst: () => paintChips(f) });
     };
     const home = takeHome() || YT.home();
     let chipsDone = false;
     function paintChips(f) {
-      if (chipsDone || !alive()) return;
+      if (chipsDone || !alive() || Settings.get().homeChips === false) return;
       const list = (f.chips || []).filter(c => c.token);
       if (!list.length) return;
       chipsDone = true;
@@ -395,6 +395,19 @@ const Views = (() => {
     }
     start(home);
   });
+  // «Ocultar lo que ya has visto» (Ajustes → Inicio): fuera los vídeos vistos casi enteros.
+  // Si una tanda se queda vacía, se pide otra (si no, el scroll infinito creería que se acabó).
+  function unwatched(f) {
+    if (!Settings.get().hideWatched) return f;
+    const seen = it => it.type === 'video' && it.id && Journal.watched('yt:' + it.id) >= 0.9;
+    return new Proxy(f, { get: (t, k) => k !== 'more' ? t[k] : async () => {
+      for (let i = 0; i < 4; i++) {
+        const items = (await t.more()).filter(it => !seen(it));
+        if (items.length || t.done) return items;
+      }
+      return [];
+    } });
+  }
   // el inicio se empieza a pedir nada más abrir Mix4Up (para que salga ya)
   let homePre = null, homePreAt = 0;
   function preloadHome() {
