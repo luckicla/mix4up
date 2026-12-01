@@ -901,19 +901,34 @@ const Player = (() => {
 
   /* ---------- temporizador para dormir ---------- */
   function setSleep(m) {
-    if (m == null) { sleep = null; tagTimer.hidden = true; if (item && master().volume < (+Settings.get().volume || 1)) applyVolume(); toast('Temporizador quitado'); return; }
+    if (m == null) { sleep = null; tagTimer.hidden = true; if (item && master().volume < (+Settings.get().volume || 1)) applyVolume(); toast('Temporizador quitado'); M4.emit('player:sleep', null); return; }
     sleep = { end: m === 'video' ? 'video' : Date.now() + m * 60e3, len: m === 'video' ? 0 : m * 60e3 };
     tagTimer.hidden = false;
     sleepTick();
+    M4.emit('player:sleep', sleepInfo());
     M4.haptic('confirm');
     toast(m === 'video' ? 'Se parará al acabar este vídeo' : 'Se parará dentro de ' + m + ' minutos');
   }
   function extendSleep(m) {
-    if (!sleep || sleep.end === 'video') return;
+    if (!sleep) return;
+    // «al acabar el vídeo» + 5 min: pasa a ser un tiempo (lo que le queda al vídeo y 5 min más)
+    if (sleep.end === 'video') { const left = Math.max(0, total() - now()) * 1000; sleep = { end: Date.now() + left, len: left }; }
     sleep.end += m * 60e3; sleep.len += m * 60e3;
     if (item && master().volume < (+Settings.get().volume || 1)) applyVolume();
     sleepTick();
-    toast('Temporizador: ' + sleepLabel() + ' más');
+    toast('Temporizador: quedan ' + sleepLabel());
+    M4.emit('player:sleep', sleepInfo());
+  }
+  // cómo va el temporizador (para enseñarlo arriba): null si no hay
+  //  { mode: 'time' | 'video', left: s que faltan, total: s del principio (o del vídeo), frac: 1 → 0, end: ms (solo 'time') }
+  function sleepInfo() {
+    if (!sleep) return null;
+    if (sleep.end === 'video') {
+      const d = item ? total() : 0, left = Math.max(0, d - (item ? now() : 0));
+      return { mode: 'video', left, total: d, frac: d ? left / d : 1 };
+    }
+    const left = Math.max(0, (sleep.end - Date.now()) / 1000);
+    return { mode: 'time', left, total: sleep.len / 1000, frac: sleep.len ? Math.min(1, left * 1000 / sleep.len) : 0, end: sleep.end };
   }
   function sleepLabel() {
     if (!sleep) return '';
@@ -932,6 +947,7 @@ const Player = (() => {
   setInterval(() => { if (sleep && sleep.end !== 'video' && (master().paused || !want)) sleepTick(); }, 1000);
   async function fireSleep() {
     sleep = null; tagTimer.hidden = true;
+    M4.emit('player:sleep', null);
     pause();
     savePos(true);
     applyVolume();
@@ -1289,5 +1305,6 @@ const Player = (() => {
     setBg,
     get item() { return item; }, get info() { return info; }, get playing() { return want && !!item && (!master().paused || holding); },
     get time() { return now(); }, get duration() { return total(); }, isFS, keyOf, sleepLabel, openMenu,
+    extendSleep, sleepInfo,
   };
 })();
