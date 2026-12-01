@@ -79,7 +79,8 @@ h2 { font-size: 19px; }
 .muted { color: var(--fg2); }
 
 /* chips */
-.chips { display: flex; gap: 10px; overflow-x: auto; padding: 2px 0 14px; scrollbar-width: none; position: sticky; top: -16px; z-index: 3; background: var(--bg); margin-top: -4px; padding-top: 6px; }
+.chips { display: flex; gap: 10px; overflow-x: auto; padding: 10px 0 12px; scrollbar-width: none; position: sticky; top: 0; z-index: 6; background: var(--bg); margin-top: -10px; box-shadow: 0 10px 12px -10px rgba(0,0,0,.55); }
+.chips::-webkit-scrollbar { display: none; }
 .chip { flex: none; height: 32px; padding: 0 12px; border-radius: 8px; background: var(--bg3); font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
 .chip.on { background: var(--fg); color: var(--bg); }
 .chip svg { width: 18px; height: 18px; }
@@ -457,7 +458,7 @@ a.btn { color: inherit; text-decoration: none; }
   #mini .playhost { width: 128px; flex: none; }
   #mini .mbar { flex: 1; min-width: 0; }
   #mini .player .ctrls, #mini .player .shade { display: none; }
-  .chips { top: -10px; }
+  .chips { top: 0; }
   .vtitle { font-size: 17px; }
   .player .vol, .player .volwrap { display: none; }
   .player .row .ib { width: 38px; height: 38px; }

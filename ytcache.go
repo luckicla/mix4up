@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -26,7 +28,22 @@ const (
 	cacheWorkers = 4       // conexiones a la vez por cada calidad
 	cacheMax     = 3 << 30 // 3 GB
 	cacheIdle    = 2 * time.Minute
+	// un vídeo que ya no estás viendo deja de bajarse enseguida: antes seguía 2 minutos
+	// con todas sus conexiones y, a los 2 o 3 vídeos, el que estabas viendo se quedaba sin sitio
+	cacheIdleOld = 8 * time.Second
+	// si YouTube deja una conexión abierta sin mandar nada, se corta y se vuelve a pedir
+	// (antes se quedaba esperando para siempre y el vídeo, parado en ese trozo)
+	cacheStall = 8 * time.Second
 )
+
+// el vídeo que se está viendo ahora (el último que pidió el reproductor)
+var ytActive atomic.Value // string
+
+func setActive(id string) { ytActive.Store(id) }
+func isActive(id string) bool {
+	v, _ := ytActive.Load().(string)
+	return v == "" || v == id
+}
 
 type ytCacheFile struct {
 	key     string // id/formato
@@ -65,9 +82,36 @@ func init() {
 	}()
 }
 
+// los que se están creando ahora: si Chrome pide lo mismo dos veces a la vez (lo hace al abrir
+// un vídeo: el principio y el final), el segundo espera al primero. Antes los dos creaban el
+// archivo y el segundo lo vaciaba (O_TRUNC) con el primero ya bajando: trozos «bajados» que
+// eran ceros, y el vídeo se quedaba parado aunque la barra dijera que estaba cargado.
+var cacheMaking = struct {
+	sync.Mutex
+	m map[string]chan struct{}
+}{m: map[string]chan struct{}{}}
+
 // cacheFor: el de esa calidad (lo crea y empieza a bajarlo si no estaba)
 func cacheFor(id, fid string) (*ytCacheFile, error) {
 	key := id + "/" + fid
+	for {
+		cacheMaking.Lock()
+		ch, busy := cacheMaking.m[key]
+		if !busy {
+			ch = make(chan struct{})
+			cacheMaking.m[key] = ch
+			cacheMaking.Unlock()
+			break
+		}
+		cacheMaking.Unlock()
+		<-ch
+	}
+	defer func() {
+		cacheMaking.Lock()
+		close(cacheMaking.m[key])
+		delete(cacheMaking.m, key)
+		cacheMaking.Unlock()
+	}()
 	ytCache.Lock()
 	c := ytCache.files[key]
 	ytCache.Unlock()
@@ -121,7 +165,7 @@ func cacheFor(id, fid string) (*ytCacheFile, error) {
 	}
 	os.MkdirAll(ytCacheDir(), 0o755)
 	pruneCache(size)
-	p := filepath.Join(ytCacheDir(), id+"."+strings.ReplaceAll(fid, "/", "_")+"."+f.Ext)
+	p := filepath.Join(ytCacheDir(), id+"."+strings.ReplaceAll(fid, "/", "_")+"."+strconv.FormatInt(time.Now().UnixNano()%1e9, 36)+"."+f.Ext)
 	file, err := os.OpenFile(p, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0o644)
 	if err != nil {
 		return nil, err
@@ -193,7 +237,8 @@ func (c *ytCacheFile) work() {
 	buf := make([]byte, 64<<10)
 	for {
 		c.mu.Lock()
-		if c.left == 0 || c.err != nil || time.Since(c.used) > cacheIdle {
+		idle := time.Since(c.used)
+		if c.left == 0 || c.err != nil || idle > cacheIdle || (!isActive(c.id) && idle > cacheIdleOld) {
 			c.mu.Unlock()
 			return
 		}
@@ -239,13 +284,16 @@ func (c *ytCacheFile) fetchTail() {
 		c.mu.Lock()
 		f, from := c.fmt, c.tailAt
 		c.mu.Unlock()
-		resp, err := f.fetch(from, c.size-1)
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		resp, err := f.fetchCtx(ctx, from, c.size-1)
 		if err != nil {
+			cancel()
 			time.Sleep(300 * time.Millisecond)
 			continue
 		}
 		b, err := io.ReadAll(io.LimitReader(resp.Body, c.size-from))
 		resp.Body.Close()
+		cancel()
 		if err != nil || int64(len(b)) != c.size-from {
 			continue
 		}
@@ -264,12 +312,16 @@ func (c *ytCacheFile) fetchChunk(f *ytFormat, i int, buf []byte) error {
 	from := int64(i) * cacheChunk
 	to := min(c.size, from+cacheChunk) - 1
 	var lastErr error
-	for try := 0; try < 3; try++ {
+	for try := 0; try < 5; try++ {
 		if try > 0 {
 			time.Sleep(time.Duration(try) * 400 * time.Millisecond)
 		}
-		resp, err := f.fetch(from, to)
+		ctx, cancel := context.WithCancel(context.Background())
+		stall := time.AfterFunc(cacheStall+cacheStall, cancel) // (la primera respuesta puede tardar algo más)
+		resp, err := f.fetchCtx(ctx, from, to)
 		if err != nil {
+			stall.Stop()
+			cancel()
 			lastErr = err
 			// rechazado (403…): sin esperas, a renovar la dirección
 			if strings.HasPrefix(err.Error(), "youtube: ") {
@@ -279,13 +331,16 @@ func (c *ytCacheFile) fetchChunk(f *ytFormat, i int, buf []byte) error {
 		}
 		pos := from
 		for pos <= to {
+			stall.Reset(cacheStall)
 			n, rerr := resp.Body.Read(buf)
 			if n > 0 {
 				if pos+int64(n) > to+1 {
 					n = int(to + 1 - pos)
 				}
 				if _, werr := c.f.WriteAt(buf[:n], pos); werr != nil {
+					stall.Stop()
 					resp.Body.Close()
+					cancel()
 					return werr
 				}
 				pos += int64(n)
@@ -300,11 +355,13 @@ func (c *ytCacheFile) fetchChunk(f *ytFormat, i int, buf []byte) error {
 				break
 			}
 		}
+		stall.Stop()
 		resp.Body.Close()
+		cancel()
 		if pos > to {
 			return nil
 		}
-		// llegó a medias: el resto
+		// llegó a medias (o se quedó colgada): el resto
 		lastErr = io.ErrUnexpectedEOF
 		from = pos
 	}
@@ -497,6 +554,9 @@ func cacheComplete(id, fid string) string {
 // cacheProgress: cuánto hay bajado de cada calidad. keep: las que está usando el reproductor
 // (mientras el vídeo esté abierto, aunque esté en pausa, se siguen bajando enteras, como hace YouTube)
 func cacheProgress(id, keep string) map[string]float64 {
+	if id != "" {
+		setActive(id)
+	}
 	out := map[string]float64{}
 	keepSet := map[string]bool{}
 	for _, f := range strings.Split(keep, ",") {

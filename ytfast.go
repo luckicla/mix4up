@@ -270,8 +270,13 @@ func fastInfo(id string) (*ytInfo, error) {
 			x.mime = mime
 			if f.Audio != nil {
 				x.Note = f.Audio.Name
-				if f.Audio.Default {
-					x.Note += " (original)"
+				if f.Audio.Default || strings.Contains(strings.ToLower(f.Audio.Name), "original") {
+					if !strings.Contains(strings.ToLower(x.Note), "original") {
+						x.Note += " (original)"
+					}
+					x.Orig = true
+				} else {
+					x.Dub = true
 				}
 				if l, _, ok := strings.Cut(f.Audio.ID, "."); ok {
 					x.Lang = l

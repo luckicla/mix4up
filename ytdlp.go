@@ -43,6 +43,8 @@ type ytFormat struct {
 	Lang    string  `json:"lang,omitempty"`
 	Note    string  `json:"note,omitempty"`
 	HDR     bool    `json:"hdr,omitempty"`
+	Orig    bool    `json:"orig,omitempty"` // el sonido original del vídeo (no un doblaje)
+	Dub     bool    `json:"dub,omitempty"`  // un doblaje (hecho con IA o no)
 	url     string
 	headers map[string]string
 	mime    string
@@ -114,7 +116,7 @@ var ytCookieFile = func() string { return "" }
 var ytVisitor = func() string { return "" }
 
 var dlClient = &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 30 * time.Second}}
-var ytStreamClient = &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 20 * time.Second, MaxIdleConnsPerHost: 8}}
+var ytStreamClient = &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 15 * time.Second, MaxIdleConnsPerHost: 16, IdleConnTimeout: 60 * time.Second}}
 
 var ytVideoID = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 
@@ -642,6 +644,7 @@ func parseYtInfo(out []byte) (*ytInfo, error) {
 			Headers  map[string]string `json:"http_headers"`
 			Note     string            `json:"format_note"`
 			Lang     string            `json:"language"`
+			LangPref int               `json:"language_preference"`
 			Range    string            `json:"dynamic_range"`
 		} `json:"formats"`
 		Subtitles map[string][]struct {
@@ -684,6 +687,12 @@ func parseYtInfo(out []byte) (*ytInfo, error) {
 		x := &ytFormat{ID: f.ID, Ext: f.Ext, Kind: kind, Height: f.Height, Width: f.Width, FPS: f.FPS,
 			VCodec: f.VCodec, ACodec: f.ACodec, TBR: f.TBR, Size: f.Size, Lang: f.Lang, Note: f.Note,
 			HDR: f.Range != "" && f.Range != "SDR", url: f.URL, headers: f.Headers}
+		if kind == "a" {
+			n := strings.ToLower(f.Note)
+			// yt-dlp: language_preference 10 = el original; «dubbed» o «auto-dubbed» en la nota = un doblaje
+			x.Orig = f.LangPref >= 10 || strings.Contains(n, "original")
+			x.Dub = !x.Orig && strings.Contains(n, "dub")
+		}
 		if x.Size == 0 {
 			x.Size = f.SizeAppr
 		}
@@ -776,7 +785,12 @@ func friendly(err error) string {
 }
 
 func (f *ytFormat) fetch(from, to int64) (*http.Response, error) {
-	req, _ := http.NewRequest("GET", f.url, nil)
+	return f.fetchCtx(context.Background(), from, to)
+}
+
+// fetchCtx: igual, pero se puede cortar (una conexión que se queda colgada sin mandar nada)
+func (f *ytFormat) fetchCtx(ctx context.Context, from, to int64) (*http.Response, error) {
+	req, _ := http.NewRequestWithContext(ctx, "GET", f.url, nil)
 	for k, v := range f.headers {
 		req.Header.Set(k, v)
 	}
@@ -873,6 +887,7 @@ func (s *server) ytStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
+	setActive(id)
 	c, err := cacheFor(id, fid)
 	if err != nil {
 		http.Error(w, friendly(err), http.StatusBadGateway)
