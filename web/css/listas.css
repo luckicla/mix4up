@@ -254,3 +254,8 @@ html body.m4-selecting #toasts { bottom: calc(88px + var(--tabs)); }
   html body.m4-selecting #toasts { bottom: calc(146px + var(--sab)); }
 }
 .colahead .btn svg { width: 17px; height: 17px; color: inherit; }
+
+/* la cabecera de «Siguientes»: el título y el interruptor, con aire */
+.upnext { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.upnext h3 { margin: 0; }
+.upnext .switch { font-size: 13px; color: var(--fg2); gap: 8px; }
