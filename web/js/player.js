@@ -1303,7 +1303,7 @@ const Player = (() => {
   return {
     el, video, audio, open, close, mount, play, pause, toggle, seek, skip, next, setQueue, queueNext, queueAt, toggleMenu, setSpeed, setSleep, toggleFS, pip, onPip, remote,
     setBg,
-    get item() { return item; }, get info() { return info; }, get playing() { return want && !!item && (!master().paused || holding); },
+    get item() { return item; }, get info() { return info; }, get queue() { return queue.slice(); }, get playing() { return want && !!item && (!master().paused || holding); },
     get time() { return now(); }, get duration() { return total(); }, isFS, keyOf, sleepLabel, openMenu,
     extendSleep, sleepInfo,
   };
