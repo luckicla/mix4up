@@ -119,6 +119,8 @@ type fastFmt struct {
 	} `json:"audioTrack"`
 }
 
+var safeFmtID = regexp.MustCompile(`[^A-Za-z0-9-]`)
+
 // fastNum: YouTube manda tamaños y duraciones como número o como texto
 type fastNum float64
 
@@ -280,6 +282,11 @@ func fastInfo(id string) (*ytInfo, error) {
 				}
 				if l, _, ok := strings.Cut(f.Audio.ID, "."); ok {
 					x.Lang = l
+				}
+				// cada idioma lleva el mismo número de formato (140, 251…): con el idioma al lado, uno distinto
+				// para cada uno (antes se servía siempre el primero, p. ej. el inglés, eligieras el que eligieras)
+				if f.Audio.ID != "" {
+					x.ID += "-" + safeFmtID.ReplaceAllString(f.Audio.ID, "_")
 				}
 			}
 		case len(parts) > 1:

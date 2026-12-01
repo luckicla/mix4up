@@ -360,6 +360,9 @@ final class YtVideo {
                     if (at != null) {
                         x.note = at.optString("displayName") + (at.optBoolean("audioIsDefault") ? " (original)" : "");
                         String aid = at.optString("id"); if (aid.contains(".")) x.lang = aid.substring(0, aid.indexOf('.'));
+                        // cada idioma lleva el mismo número de formato (140, 251…): con el idioma al lado, uno distinto
+                        // para cada uno (antes se servía siempre el primero, p. ej. el inglés, eligieras el que eligieras)
+                        if (!aid.isEmpty()) x.id += "-" + aid.replaceAll("[^A-Za-z0-9-]", "_");
                     }
                     ha = true;
                 } else if (codecs.length > 1) { x.kind = "av"; x.vcodec = codecs[0].trim(); x.acodec = codecs[1].trim(); x.ext = "mp4"; x.mime = "video/mp4"; hv = true; ha = true; }
