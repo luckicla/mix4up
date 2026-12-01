@@ -64,10 +64,12 @@ const Views = (() => {
     if (it.type === 'playlist') {
       const href = it.local ? '#/list/' + it.id : '#/playlist?list=' + encodeURIComponent(it.id);
       const pc = h('div.card.pl-stack', null,
-        h('a.thumb', { href }, it.thumb ? h('img', { src: it.thumb, alt: '', loading: 'lazy' }) : h('div.ph', null, icon('list')), h('div.count', null, icon('list'), h('div', null, it.count || ''))),
-        h('div.meta', null, h('div.t', null, h('a', { href }, h('h3', null, it.title || 'Lista')), h('div.sub', null, it.channel || (it.local ? 'Lista de Mix4Up' : 'Lista')))));
+        h('a.thumb', { href }, it.thumb ? h('img', { src: it.thumb, alt: '', loading: 'lazy', onerror: e => e.target.replaceWith(h('div.ph', null, icon('list'))) }) : h('div.ph', null, icon('list')), h('div.count', null, icon('list'), h('div', null, it.count || ''))),
+        h('div.meta', null, h('div.t', null, h('a', { href }, h('h3', null, it.title || 'Lista')), h('div.sub', null, it.channel || (it.local ? 'Lista de Mix4Up' : 'Lista')))),
+        it.local ? h('button.ib.more', { type: 'button', 'aria-label': 'Más opciones de la lista', onclick: e => { e.preventDefault(); e.stopPropagation(); const l = getList(it.id); if (l) listMenu(l, e.currentTarget); } }, icon('more')) : '');
       pc._menu = a => M4.popMenu(a, [{ icon: 'list', label: 'Abrir la lista', fn: () => { location.hash = href; } }, { icon: 'newtab', label: 'Abrir en una pestaña nueva', fn: () => Tabs.open(href, it.title) },
         !it.local ? { icon: 'link', label: 'Copiar enlace', fn: () => M4.copy('https://www.youtube.com/playlist?list=' + it.id) } : null]);
+      if (it.local) pc._menu = a => { const l = getList(it.id); if (l) listMenu(l, a); };
       return pc;
     }
     const key = it.key || (it.src === 'local' ? it.key : 'yt:' + it.id);
@@ -84,7 +86,10 @@ const Views = (() => {
     const qOn = () => Journal.isOn('cola', key);
     const qb = h('button.qbtn' + (qOn() ? '.on' : ''), { type: 'button', 'aria-label': 'Añadir a tu cola', title: qOn() ? 'Quitar de tu cola' : 'Añadir a tu cola',
       onclick: e => { e.preventDefault(); e.stopPropagation(); toggleCola(it); } }, icon(qOn() ? 'inqueue' : 'queue'));
-    const th = h('a.thumb', { href }, img, !it.thumb ? h('div.ph', null, icon('film')) : '', it.src === 'local' && it.remote ? '' : qb,
+    // (en «Seguir viendo»: una X para quitarlo de ahí)
+    const rm = opts.onRemove ? h('button.rmbtn', { type: 'button', 'aria-label': opts.removeLabel || 'Quitar', title: opts.removeLabel || 'Quitar',
+      onclick: e => { e.preventDefault(); e.stopPropagation(); opts.onRemove(it, card); } }, icon('close')) : '';
+    const th = h('a.thumb', { href }, img, !it.thumb ? h('div.ph', null, icon('film')) : '', it.src === 'local' && it.remote ? '' : qb, rm,
       it.live ? h('span.dur.live', null, 'EN DIRECTO') : it.durText || it.dur ? h('span.dur', null, it.durText || dur(it.dur)) : '',
       w ? h('div.prog', { style: { width: Math.max(4, w * 100) + '%' } }) : '',
       it.src === 'local' && !it.native ? h('span.badge', null, (it._v && it._v.ext || '').toUpperCase()) : '');
@@ -99,6 +104,7 @@ const Views = (() => {
           it.desc && opts.desc ? h('div.desc', null, it.desc) : '')),
       more);
     card._menu = a => itemMenu(it, a && a.x != null ? { ...a, closest: sel => card.closest(sel) } : a || more, { ...opts, ctx: true });
+    if (key && key === nowKey()) paintNow(card, true);
     if (it.src === 'yt' && it.id) {
       // el ratón encima (o el dedo): se prepara, y al entrar empieza al momento
       let t = 0;
@@ -174,7 +180,6 @@ const Views = (() => {
     }
     items.push({ icon: 'newtab', label: 'Abrir en una pestaña nueva', fn: () => Tabs.open(watchHref(it, opts.list), it.title) });
     items.push({ icon: Journal.isOn('cola', key) ? 'inqueue' : 'queue', label: Journal.isOn('cola', key) ? 'Quitar de tu cola' : 'Añadir a tu cola', fn: () => toggleCola(it) });
-    if (opts.cola) items.push({ icon: 'trash', label: 'Quitar de tu cola', fn: () => { Journal.add('cola', key, 'del'); M4.render(); } });
     if (it.src !== 'local' || it.key.startsWith('yt:')) {
       items.push({ icon: 'later', label: Journal.isOn('wl', key) ? 'Quitar de Ver más tarde' : 'Guardar en Ver más tarde', fn: () => toggleLater(it) });
     }
@@ -183,7 +188,7 @@ const Views = (() => {
     if (it.src === 'yt') items.push({ icon: 'link', label: 'Copiar enlace', fn: () => M4.copy('https://youtu.be/' + it.id) });
     if (it.chId) items.push({ icon: 'user', label: 'Ir al canal', fn: () => go('/channel/' + it.chId) });
     if (Journal.pos(key)) items.push({ icon: 'history', label: 'Marcar como no visto', fn: () => { Journal.add('pos', key, null, { p: 0, d: 0 }); Journal.add('hist', key, 'del'); refreshCard(key); } });
-    if (opts.list && opts.listLocal) items.push('-', { icon: 'trash', label: 'Quitar de esta lista', fn: () => { Journal.setInList(opts.list, m, false); M4.render(); } });
+    if (opts.list && opts.listLocal) items.push('-', { icon: 'trash', label: 'Quitar de esta lista', fn: () => removeFromList(opts.list, [key]) });
     if (opts.later) items.push('-', { icon: 'trash', label: 'Quitar de Ver más tarde', fn: () => { Journal.add('wl', key, 'del'); M4.render(); } });
     if (opts.history) items.push('-', { icon: 'trash', label: 'Quitar del historial', fn: () => { Journal.add('hist', key, 'del'); M4.render(); } });
     if (it.src === 'yt') items.push('-', { icon: 'hide', label: 'No me interesa', fn: () => hideItem(it, anchor) });
@@ -210,7 +215,7 @@ const Views = (() => {
     toast('Vídeo oculto', { action: 'Deshacer', fn: () => { Journal.add('hide', key, 'del'); if (c) c.style.display = ''; } });
   }
   /* ---------- tu cola: vídeos para ir viendo poco a poco, en el orden en que los pones ---------- */
-  const colaItems = () => Journal.all('cola').slice().reverse().map(e => fromMeta({ ...(e.v || {}), key: e.k })).filter(Boolean);
+  const colaItems = () => Journal.cola().map(v => fromMeta(v)).filter(Boolean);
   function toggleCola(it) {
     const key = it.key || (it.src === 'local' ? it.key : 'yt:' + it.id);
     const on = Journal.toggle('cola', key, Journal.meta(it));
@@ -220,11 +225,7 @@ const Views = (() => {
       b.replaceChildren(icon(on ? 'inqueue' : 'queue'));
     }
     const n = Journal.all('cola').length;
-    // si estás viendo algo, también va a lo siguiente que se pone
-    if (on && Player.item && Player.keyOf(Player.item) !== key) {
-      const curIn = Journal.isOn('cola', Player.keyOf(Player.item)) ? 1 : 0;
-      Player.queueAt(it, n - 1 - curIn);
-    }
+    // (si estás viendo algo, también va a lo siguiente: lo hace syncQueue al cambiar tu cola)
     toast(on ? 'En tu cola' + (n > 1 ? ' (' + n + ' vídeos)' : '') : 'Quitado de tu cola', on ? { action: 'Ver la cola', fn: () => go('/cola') } : {});
   }
   async function toggleLater(it) {
@@ -234,21 +235,59 @@ const Views = (() => {
     toast(on ? 'Guardado en Ver más tarde' : 'Quitado de Ver más tarde');
     if (YT.connected() && it.id) YT.watchLater(it.id, on).catch(e => console.warn('ver más tarde en YouTube:', e.message));
   }
-  async function saveToList(it) {
+  /* ---------- «Guardar en…»: buscar, crear al momento y marcar ---------- */
+  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+  function saveToList(it) {
     const m = Journal.meta(it);
-    M4.modal((box, close) => {
-      const paint = () => {
-        const lists = Journal.lists();
-        box.replaceChildren(h('h2', null, 'Guardar en…'),
-          ...lists.map(l => {
-            const cb = h('input', { type: 'checkbox', checked: Journal.inList(l.id, m.key) });
-            cb.onchange = () => { Journal.setInList(l.id, m, cb.checked); toast(cb.checked ? 'Guardado en «' + l.name + '»' : 'Quitado de «' + l.name + '»'); };
-            return h('label.opt', null, cb, h('span', null, l.name), h('small.muted', { style: { marginLeft: 'auto' } }, l.items.length));
-          }),
-          lists.length ? '' : h('p', null, 'Aún no tienes listas.'),
-          h('div.btns', null, h('button.btn', { onclick: async () => { const n = await M4.prompt('Nombre de la lista nueva', '', 'Crear'); if (n) { const id = Journal.newList(n); Journal.setInList(id, m, true); toast('Guardado en «' + n + '»'); paint(); } } }, icon('addlist'), 'Lista nueva'),
-            h('button.btn.acc', { onclick: () => close() }, 'Hecho')));
+    // (el orden se queda quieto mientras está abierta: si no, las listas saltarían al marcarlas)
+    const order = Journal.lists().map(l => l.id);
+    M4.sheet((box, close) => {
+      box.classList.add('saveto');
+      const q = h('input.field.stq', { type: 'search', placeholder: 'Busca o crea una lista', 'aria-label': 'Buscar o crear una lista', enterkeyhint: 'done', autocomplete: 'off' });
+      const rows = h('div.stlist', { role: 'group', 'aria-label': 'Tus listas' });
+      const mine = () => Journal.lists().sort((a, b) => (order.indexOf(a.id) + 1 || -1) - (order.indexOf(b.id) + 1 || -1));
+      const create = () => {
+        const n = q.value.trim();
+        if (!n) { q.focus(); return; }
+        const id = Journal.newList(n, { items: [m] });
+        order.unshift(id);
+        M4.haptic('confirm');
+        toast('Guardado en «' + n + '»', { action: 'Abrir', fn: () => go('/list/' + id) });
+        q.value = '';
+        paint();
       };
+      const row = l => {
+        const on = Journal.inList(l.id, m.key);
+        const n = l.items.length;
+        return h('button.strow' + (on ? '.on' : ''), { type: 'button', role: 'checkbox', 'aria-checked': on ? 'true' : 'false', onclick: () => {
+          Journal.setInList(l.id, m, !on);
+          M4.haptic(on ? 'tap' : 'confirm');
+          paint();
+        } },
+          h('span.stcov', null, l.thumb ? h('img', { src: l.thumb, alt: '', loading: 'lazy' }) : icon('list')),
+          h('span.stname', null, h('b', null, l.name), h('small', null, n ? n + (n === 1 ? ' vídeo' : ' vídeos') : 'Vacía')),
+          h('span.stck', null, icon('check')));
+      };
+      const paint = () => {
+        const all = mine(), t = norm(q.value);
+        const shown = all.filter(l => !t || norm(l.name).includes(t));
+        const exact = all.some(l => norm(l.name) === t);
+        rows.replaceChildren(
+          t && !exact ? h('button.strow.stnew', { type: 'button', onclick: create }, h('span.stcov', null, icon('plus')), h('span.stname', null, h('b', null, 'Crear «' + q.value.trim() + '»'), h('small', null, 'Una lista nueva, con este vídeo'))) : '',
+          ...shown.map(row),
+          !all.length && !t ? h('p.stempty', null, 'Aún no tienes listas. Escribe un nombre arriba y pulsa Intro para crear la primera.') : '');
+      };
+      q.addEventListener('input', paint);
+      q.addEventListener('keydown', e => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const t = norm(q.value);
+        const l = t && Journal.lists().find(x => norm(x.name) === t);
+        if (l) { if (!Journal.inList(l.id, m.key)) Journal.setInList(l.id, m, true); q.value = ''; paint(); } else create();
+      });
+      box.append(h('div.sthead', null, h('h2', null, 'Guardar en…'), h('div.stvid', null, it.thumb ? h('img', { src: it.thumb, alt: '' }) : '', h('span', null, it.title || m.title || ''))),
+        q, rows,
+        h('div.btns', null, h('button.btn.ghost', { type: 'button', onclick: () => { close(); listEditor({ add: m }); } }, icon('edit'), 'Lista nueva con más opciones'), h('button.btn.acc', { type: 'button', onclick: () => close() }, 'Hecho')));
       paint();
     });
   }
@@ -273,26 +312,545 @@ const Views = (() => {
     catch (e) { toast(e.message); }
   }
 
+  /* ---------- iconos que faltaban (se añaden a los de la página) ---------- */
+  (() => {
+    const at = document.getElementById('i-list');
+    if (!at) return;
+    const S = (id, d) => `<symbol id="i-${id}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</symbol>`;
+    const tmp = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    tmp.innerHTML = [
+      S('grip', '<g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></g>'),
+      S('shuffle', '<path d="M3 7h3.2c2 0 3.1.9 4.2 2.6l3.2 5c1.1 1.6 2.3 2.4 4.2 2.4H21M3 17h3.2c1.3 0 2.3-.4 3.1-1.2M14.4 8.2c.8-.8 1.8-1.2 3.1-1.2H21M18 4l3 3-3 3M18 14l3 3-3 3"/>'),
+      S('edit', '<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3zM14 8l2.5 2.5"/>'),
+      S('copy', '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.2"/><path d="M15.5 8.5V6.2a2.2 2.2 0 0 0-2.2-2.2H6.2A2.2 2.2 0 0 0 4 6.2v7.1a2.2 2.2 0 0 0 2.2 2.2h2.3"/>'),
+      S('select', '<rect x="3.5" y="4.5" width="6" height="6" rx="1.6"/><path d="M5 7.6l1.1 1.1 2-2.3M13 7.5h7.5M3.5 13.5h6v6h-6zM13 16.5h7.5"/>'),
+      S('plus', '<path d="M12 5v14M5 12h14"/>'),
+    ].join('');
+    at.parentNode.append(...tmp.childNodes);
+  })();
+
+  const human = s => { const m = Math.round((+s || 0) / 60); if (m < 1) return s > 0 ? 'menos de 1 min' : ''; if (m < 60) return m + ' min'; return Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); };
+  const nVideos = n => n + (n === 1 ? ' vídeo' : ' vídeos');
+
+  /* ---------- lo que suena: marcado en todas partes (miniaturas, tu cola, tus listas) ---------- */
+  const nowKey = () => Player.item ? Player.keyOf(Player.item) : '';
+  const eq = () => h('span.eq', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
+  function paintNow(el, on) {
+    el.classList.toggle('now', on);
+    if (!el.classList.contains('card')) return;
+    const th = el.querySelector('.thumb'), b = el.querySelector('.nowtag');
+    if (on && !b && th) th.append(h('span.nowtag', null, eq(), 'Reproduciendo'));
+    if (!on && b) b.remove();
+  }
+  function markNow() {
+    const k = nowKey();
+    for (const el of document.querySelectorAll('.card[data-key], .vrow[data-key]:not(.pinned)')) {
+      const on = !!k && el.dataset.key === k;
+      if (on !== el.classList.contains('now')) paintNow(el, on);
+    }
+    // (en pausa, las barritas se paran)
+    document.documentElement.classList.toggle('m4-paused', !Player.playing);
+  }
+  let markT = 0;
+  const markSoon = () => { clearTimeout(markT); markT = setTimeout(markNow, 30); };
+  M4.on('player:open', markSoon); M4.on('player:ended', markSoon); M4.on('rendered', markSoon);
+  for (const md of [Player.video, Player.audio]) for (const ev of ['play', 'playing', 'pause', 'emptied']) md.addEventListener(ev, markSoon);
+
+  /* ---------- filas de vídeos (tu cola, tus listas): mover, quitar, elegir ---------- */
+  // o: { href (false: sin enlace), drag, num, select, onRemove, removeLabel, extra, menu (false: sin ⋮), sub }
+  function vrow(it, o = {}) {
+    const key = it.key || (it.src === 'local' ? it.key : 'yt:' + it.id);
+    const link = o.href !== false;
+    const href = link ? o.href || watchHref(it) : null;
+    const A = link ? 'a' : 'span';
+    const w = Journal.watched(key);
+    const img = h('img', { alt: '', loading: 'lazy', decoding: 'async', src: it.thumb || '', hidden: !it.thumb });
+    const th = h(A + '.vthumb', { href, tabindex: link ? -1 : null }, img, !it.thumb ? h('div.ph', null, icon('film')) : '',
+      it.durText || it.dur ? h('span.dur', null, it.durText || dur(it.dur)) : '',
+      w ? h('div.prog', { style: { width: Math.max(4, w * 100) + '%' } }) : '');
+    img.onerror = () => {
+      img.hidden = true;
+      if (!th.querySelector('.ph')) img.after(h('div.ph', null, icon('film')));
+      if (it.src === 'local' && it.native !== false && !it.remote) wantThumb(it, img);
+    };
+    const more = o.menu === false ? null : h('button.ib.vmore', { type: 'button', 'aria-label': 'Más opciones', onclick: e => { e.preventDefault(); e.stopPropagation(); itemMenu(it, more, o.menu || {}); } }, icon('more'));
+    const sub = [it.channel, o.sub].filter(Boolean).join(' · ');
+    const row = h('div.vrow', { 'data-key': key },
+      o.select ? h('span.vsel', null, h('input', { type: 'checkbox', tabindex: -1, 'aria-label': 'Elegir' })) : '',
+      o.drag ? h('button.grip', { type: 'button', 'aria-label': 'Mover (arrastra, o usa las flechas)', title: 'Arrastra para cambiar el orden' }, icon('grip')) : '',
+      o.num != null ? h('span.vnum', null, h('b', null, o.num), eq()) : '',
+      th,
+      h(A + '.vinfo', { href }, h('b.vt', { title: it.title || '' }, it.title || 'Vídeo'),
+        h('span.vs', null, h('span.vnow', null, eq(), 'Reproduciendo'), sub ? h('span.vch', null, sub) : '')),
+      o.extra || '',
+      o.onRemove ? h('button.ib.vx', { type: 'button', title: o.removeLabel || 'Quitar', 'aria-label': o.removeLabel || 'Quitar', onclick: e => { e.preventDefault(); e.stopPropagation(); o.onRemove(it, row); } }, icon('close')) : '',
+      more || '');
+    if (more) row._menu = a => itemMenu(it, a && a.x != null ? { ...a, closest: sel => row.closest(sel) } : a || more, { ...(o.menu || {}), ctx: true });
+    if (key && key === nowKey()) row.classList.add('now');
+    return row;
+  }
+  const fadeOut = el => new Promise(r => { if (!el) return r(); el.classList.add('gone'); setTimeout(r, 190); });
+
+  // arrastrar para cambiar el orden: por el asa (⠿), con el ratón o con el dedo (y con las flechas del teclado)
+  function scrollParent(el) {
+    for (let x = el.parentElement; x && x !== document.body; x = x.parentElement) {
+      const ov = getComputedStyle(x).overflowY;
+      if ((ov === 'auto' || ov === 'scroll') && x.scrollHeight > x.clientHeight + 2) return x;
+    }
+    return $('#main') || document.scrollingElement;
+  }
+  function sortable(box, onDrop) {
+    box.classList.add('sortbox');
+    const isRow = x => x && x.dataset && x.dataset.key && !x.classList.contains('pinned');
+    const rows = () => [...box.children].filter(isRow);
+    const keys = () => rows().map(x => x.dataset.key);
+    const sib = (row, dir) => { let x = row[dir]; while (x && !isRow(x)) x = x[dir]; return x; };
+    // (que el dedo en el asa no mueva la página, ni la hoja, ni el «tirar para refrescar»)
+    box.addEventListener('touchstart', e => { if (e.target.closest('.grip')) e.stopPropagation(); }, { passive: true });
+    box.addEventListener('keydown', e => {
+      const g = e.target.closest('.grip');
+      if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      e.preventDefault();
+      const row = g.closest('[data-key]'), list = rows(), i = list.indexOf(row), j = i + (e.key === 'ArrowUp' ? -1 : 1);
+      if (j < 0 || j >= list.length) return;
+      if (j < i) list[j].before(row); else list[j].after(row);
+      g.focus();
+      onDrop(keys());
+    });
+    box.addEventListener('pointerdown', e => {
+      const g = e.target.closest('.grip');
+      if (!g || !box.contains(g) || e.button > 0) return;
+      const row = g.closest('[data-key]');
+      if (!isRow(row)) return;
+      e.preventDefault();
+      try { g.setPointerCapture(e.pointerId); } catch {}
+      const sc = scrollParent(box), before = keys().join('\n');
+      const top0 = row.offsetTop, y0 = e.clientY, s0 = sc.scrollTop;
+      let y = y0, raf = 0;
+      row.classList.add('dragging'); box.classList.add('sorting');
+      // (sin esto, el navegador «corrige» el desplazamiento al mover filas y la fila da saltos)
+      const anchor = sc.style.overflowAnchor;
+      sc.style.overflowAnchor = 'none';
+      M4.haptic('long');
+      // los de al lado se apartan con una animación cortita
+      const flip = (el, fn) => { const a = el.offsetTop; fn(); const b = el.offsetTop; el.style.transition = 'none'; el.style.transform = `translateY(${a - b}px)`; void el.offsetHeight; el.style.transition = ''; el.style.transform = ''; };
+      const step = () => {
+        const want = top0 + (y - y0) + (sc.scrollTop - s0), mid = want + row.offsetHeight / 2;
+        for (let n = 0; n < 200; n++) {
+          const p = sib(row, 'previousElementSibling'), nx = sib(row, 'nextElementSibling');
+          // (se mueve el de al lado, no la fila que llevas: así no se pierde el dedo ni el ratón)
+          if (p && mid < p.offsetTop + p.offsetHeight / 2) flip(p, () => row.after(p));
+          else if (nx && mid > nx.offsetTop + nx.offsetHeight / 2) flip(nx, () => row.before(nx));
+          else break;
+          M4.haptic('tick');
+        }
+        row.style.transform = `translateY(${want - row.offsetTop}px)`;
+      };
+      // cerca del borde, la lista se desplaza sola
+      const loop = () => {
+        const r = sc === document.scrollingElement ? { top: 0, bottom: innerHeight } : sc.getBoundingClientRect();
+        const top = Math.max(r.top, 0) + 60, bottom = Math.min(r.bottom, innerHeight) - 60;
+        const v = y < top ? -Math.ceil((top - y) / 5) : y > bottom ? Math.ceil((y - bottom) / 5) : 0;
+        if (v) { const s = sc.scrollTop; sc.scrollTop += v; if (sc.scrollTop !== s) step(); }
+        raf = requestAnimationFrame(loop);
+      };
+      raf = requestAnimationFrame(loop);
+      const pid = e.pointerId;
+      const move = ev => { if (ev.pointerId !== pid) return; y = ev.clientY; step(); };
+      const up = ev => {
+        if (ev.pointerId !== pid) return;
+        cancelAnimationFrame(raf);
+        removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true);
+        row.classList.remove('dragging'); row.style.transform = '';
+        box.classList.remove('sorting');
+        sc.style.overflowAnchor = anchor;
+        const now = keys();
+        if (now.join('\n') !== before) { M4.haptic('confirm'); onDrop(now); }
+      };
+      addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+    });
+  }
+
+  /* ---------- tu cola: lo que suena arriba y lo que viene después, en orden ---------- */
+  // (se mueve, se quita y se vacía al momento; el reproductor sigue el mismo orden)
+  const live = new Set(); // lo que se repinta al cambiar tu cola o lo que suena
+  let liveT = 0;
+  function colaChanged() {
+    clearTimeout(liveT);
+    liveT = setTimeout(() => {
+      for (const f of live) { if (!f.el.isConnected) { live.delete(f); continue; } if (!f.el.querySelector('.dragging')) f(); }
+      syncQueue();
+    }, 0);
+  }
+  const paintQ = key => {
+    const on = Journal.isOn('cola', key);
+    for (const b of document.querySelectorAll(`.card[data-key="${CSS.escape(key)}"] .qbtn`)) {
+      b.classList.toggle('on', on); b.title = on ? 'Quitar de tu cola' : 'Añadir a tu cola';
+      b.replaceChildren(icon(on ? 'inqueue' : 'queue'));
+    }
+  };
+  M4.on('journal', ev => {
+    if (ev && ev.y === 'cola') paintQ(ev.k);
+    if (!ev || ev.y === 'cola' || (ev.y === 'ord' && ev.k === 'cola')) colaChanged();
+  });
+  M4.on('player:open', colaChanged); M4.on('player:info', colaChanged);
+  setInterval(() => { for (const f of live) if (f.el.isConnected && f.tick) f.tick(); }, 10000);
+
+  // lo siguiente del reproductor = lo de antes de tu cola (p. ej. «Ver después del que suena») + tu cola + lo demás
+  const colaSeen = new Set();
+  function syncQueue() {
+    if (!Player.item) return;
+    const k = nowKey(), all = colaItems();
+    all.forEach(x => colaSeen.add(Player.keyOf(x)));
+    const isC = x => colaSeen.has(Player.keyOf(x));
+    const cur = Player.queue, i = cur.findIndex(isC);
+    const head = i > 0 ? cur.slice(0, i) : [];
+    const tail = cur.slice(Math.max(0, i)).filter(x => !isC(x));
+    const next = [...head, ...all.filter(x => Player.keyOf(x) !== k), ...tail];
+    if (next.map(Player.keyOf).join('\n') !== cur.map(Player.keyOf).join('\n')) Player.setQueue(next);
+  }
+
+  function colaRemove(keys, msg) {
+    const metas = new Map(Journal.cola().map(v => [v.key, Journal.clean(v)]));
+    const order = [...metas.keys()];
+    for (const k of keys) Journal.add('cola', k, 'del');
+    M4.haptic('tap');
+    toast(msg || (keys.length === 1 ? 'Quitado de tu cola' : 'Tu cola está vacía'), { action: 'Deshacer', fn: () => {
+      for (const k of keys) if (metas.has(k)) Journal.add('cola', k, 'add', metas.get(k));
+      Journal.setOrder('cola', order);
+    } });
+  }
+  // lo que suena, para enseñarlo (con su título y su portada aunque aún no hayan llegado)
+  function playingItem(prefer) {
+    const p = prefer || Player.item;
+    if (!p) return null;
+    const k = Player.keyOf(p), inCola = colaItems().find(x => Player.keyOf(x) === k);
+    if (inCola) return inCola;
+    const inf = Player.item && Player.keyOf(Player.item) === k ? Player.info : null;
+    return { ...p, key: k, title: p.title || (inf && inf.title) || '', channel: p.channel || (inf && inf.channel) || '',
+      thumb: p.thumb || (p.id ? `https://i.ytimg.com/vi/${p.id}/hqdefault.jpg` : ''), dur: p.dur || (inf && inf.duration) || Player.duration || 0 };
+  }
+
+  // compact: el cuadro de la página del vídeo (lo que suena fijo arriba); si no, la página de tu cola
+  function colaView(o = {}) {
+    const el = h('div.colaview' + (o.compact ? '.colabox' : ''));
+    let sumEl = null;
+    const summary = (rest, playing) => {
+      const left = rest.reduce((a, x) => a + (+x.dur || 0), 0) + (playing && Player.item ? Math.max(0, Player.duration - Player.time) : 0);
+      return [nVideos(rest.length) + (o.compact ? ' después' : ''), left > 0 ? 'quedan ' + human(left) : ''].filter(Boolean).join(' · ');
+    };
+    const paint = () => {
+      const cur = o.compact ? playingItem(o.cur) : Player.item ? playingItem() : null;
+      const k = cur ? Player.keyOf(cur) : '';
+      const all = colaItems();
+      const inCola = !!k && all.some(x => Player.keyOf(x) === k);
+      // en la página de la cola, lo que suena se queda en su sitio (si está en la cola)
+      const list = o.compact || !inCola ? all.filter(x => Player.keyOf(x) !== k) : all;
+      const rest = all.filter(x => Player.keyOf(x) !== k);
+      if (o.compact) el.hidden = !rest.length;
+      sumEl = h('small.colasum', null, summary(rest, !!cur));
+      const vaciar = h('button.btn.ghost.sm', { type: 'button', onclick: () => colaRemove(all.map(x => Player.keyOf(x)), 'Tu cola está vacía') }, icon('trash'), 'Vaciar');
+      const box = h('div.vlist' + (o.compact ? '.mini' : ''));
+      list.forEach((x, i) => box.append(vrow(x, { drag: list.length > 1, num: i + 1, onRemove: (y, r) => fadeOut(r).then(() => colaRemove([Player.keyOf(y)])), removeLabel: 'Quitar de tu cola', menu: { cola: true } })));
+      sortable(box, keys => Journal.setOrder('cola', inCola && o.compact ? [k, ...keys] : keys));
+      const pinned = cur && (o.compact || !inCola) ? vrow(cur, { menu: false, href: o.compact ? false : null }) : null;
+      if (pinned) pinned.classList.add('pinned', 'now');
+      if (o.compact) {
+        el.replaceChildren(
+          h('div.colahead', null, icon('queue'), h('div.colaht', null, h('b', null, 'Tu cola'), sumEl), vaciar, h('a.btn.ghost.sm', { href: '#/cola' }, 'Ver')),
+          pinned || '', rest.length ? h('div.colanext', null, 'A continuación') : '', box);
+        return;
+      }
+      if (!all.length && !pinned) {
+        el.replaceChildren(h('div.notice', null, icon('queue', 'big'), h('h2', null, 'Tu cola está vacía'), h('p', null, 'Pon vídeos con el botón que sale encima de las portadas, o con ⋮ → «Añadir a tu cola». Se ven en orden, uno detrás de otro, y cada uno se quita solo al terminarlo.')));
+        return;
+      }
+      el.replaceChildren(
+        h('div.colatop', null, sumEl, h('span.muted', null, 'Arrastra ⠿ para cambiar el orden'), all.length ? vaciar : ''),
+        pinned ? h('div.colanext', null, 'Ahora') : '', pinned || '',
+        pinned && list.length ? h('div.colanext', null, 'A continuación') : '',
+        list.length ? box : h('p.muted.colaempty', null, 'No hay nada más en tu cola.'));
+    };
+    paint.el = el;
+    paint.tick = () => { if (sumEl && sumEl.isConnected) { const k = nowKey(); sumEl.textContent = summary(colaItems().filter(x => Player.keyOf(x) !== k), !!Player.item); } };
+    live.add(paint);
+    paint();
+    return el;
+  }
+
   /* ---------- «Seguir viendo» ---------- */
-  function continueItems(filter) {
+  // Lo que quitas de aquí (la X) sigue en tu historial: solo se esconde de esta fila (apunte 'cv',
+  // que se sincroniza con tus otros aparatos) hasta que lo vuelvas a ver.
+  const contHidden = (k, p) => { const e = Journal.get('cv', k); return !!e && e.op === 'add' && (!p || e.t >= p.t); };
+  function continueItems(filter, max = 8) {
     const out = [];
     for (const e of Journal.all('hist')) {
       const p = Journal.pos(e.k);
       if (!p || !p.d || p.p < 10 || p.p > p.d - 20 || !e.v) continue;
+      if (contHidden(e.k, p)) continue;
       const v = e.v;
       if (filter && !filter(v)) continue;
+      let it = null;
       if (v.src === 'local') {
         const lv = local.videos.find(x => x.id === v.lid || x.key === v.key);
         if (!lv) continue;
-        out.push(localItem(lv));
-      } else if (v.id) out.push({ type: 'video', src: 'yt', id: v.id, key: e.k, title: v.title, channel: v.ch, chId: v.chId, thumb: v.thumb || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`, dur: v.dur, durText: v.dur ? dur(v.dur) : '' });
-      if (out.length >= 8) break;
+        it = localItem(lv);
+      } else if (v.id) it = { type: 'video', src: 'yt', id: v.id, key: e.k, title: v.title, channel: v.ch, chId: v.chId, thumb: v.thumb || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`, dur: v.dur, durText: v.dur ? dur(v.dur) : '' };
+      if (!it) continue;
+      it._ck = e.k;
+      out.push(it);
+      if (out.length >= max) break;
     }
     return out;
   }
+  // la fila de «Seguir viendo», con su X en cada vídeo y «Quitar todo» (y deshacer)
+  function contShelf(filter, o = {}) {
+    const sec = h('section.shelf.contshelf');
+    const hide = async (list, el) => {
+      if (!list.length) return;
+      const keys = list.map(x => x._ck || x.key);
+      await fadeOut(el);
+      for (const k of keys) Journal.add('cv', k, 'add');
+      M4.haptic('confirm');
+      paint();
+      toast(keys.length === 1 ? 'Quitado de «Seguir viendo»' : 'Quitados ' + keys.length + ' vídeos de «Seguir viendo»', { action: 'Deshacer', fn: () => { for (const k of keys) Journal.add('cv', k, 'del'); paint(); } });
+    };
+    const paint = () => {
+      const cont = continueItems(filter);
+      sec.hidden = !cont.length;
+      const old = sec.querySelector('.hscroll'), sl = old ? old.scrollLeft : 0;
+      const mk = it => card(it, { onRemove: (x, el) => hide([x], el), removeLabel: 'Quitar de «Seguir viendo»' });
+      const body = o.row ? h('div.hscroll', null, cont.map(mk)) : h('div.grid', null, cont.map(mk));
+      sec.replaceChildren(h('div.shelfhead', null, h('h2', null, icon('history'), 'Seguir viendo'),
+        h('div.shacts', null, h('button.more2.quiet', { type: 'button', title: 'Quitar todos de esta fila (siguen en tu historial)', onclick: () => hide(continueItems(filter, Infinity)) }, 'Quitar todo'),
+          o.more ? h('a.more2', { href: '#/history' }, 'Ver todo') : '')), body);
+      if (sl) body.scrollLeft = sl;
+    };
+    paint();
+    sec._paint = paint;
+    return sec;
+  }
   const fromMeta = v => v.src === 'local'
     ? (local.videos.find(x => x.id === v.lid || x.key === v.key) ? localItem(local.videos.find(x => x.id === v.lid || x.key === v.key)) : null)
-    : { type: 'video', src: 'yt', id: v.id, key: v.key, title: v.title, channel: v.ch, chId: v.chId, thumb: v.thumb || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`, dur: v.dur, durText: v.dur ? dur(v.dur) : '' };
+    : v.id ? { type: 'video', src: 'yt', id: v.id, key: v.key || 'yt:' + v.id, title: v.title, channel: v.ch, chId: v.chId, thumb: v.thumb || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`, dur: v.dur, durText: v.dur ? dur(v.dur) : '' } : null;
+
+  /* ---------- tus listas: ordenar, quitar, mover, duplicar ---------- */
+  const mixes = new Map(); // lista → su orden al azar (con «Aleatorio»)
+  const SORTS = [['manual', 'A mano'], ['recent', 'Añadidos hace poco'], ['title', 'Por título'], ['dur', 'Más cortos primero']];
+  const getList = id => Journal.lists().find(x => x.id === id);
+  function listItems(l, sort = l.sort) {
+    const out = [];
+    for (const v of l.items) { const x = fromMeta(v); if (x) { x._t = v._t; x._raw = v; out.push(x); } }
+    if (sort === 'recent') out.sort((a, b) => b._t - a._t);
+    else if (sort === 'title') out.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'es', { sensitivity: 'base', numeric: true }));
+    else if (sort === 'dur') out.sort((a, b) => (a.dur || 1e9) - (b.dur || 1e9));
+    return out;
+  }
+  const rawOf = x => x._raw ? Journal.clean(x._raw) : Journal.meta(x);
+  function playList(l, mix) {
+    let items = listItems(l);
+    if (!items.length) return;
+    if (mix) {
+      items = items.slice();
+      for (let i = items.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [items[i], items[j]] = [items[j], items[i]]; }
+      mixes.set(l.id, items.map(x => x.key));
+    }
+    go(watchHref(items[0]).slice(1) + '&mlist=' + l.id + (mix ? '&mix=1' : ''));
+  }
+  // lo que toca ver de una lista (en su orden, o en el del «Aleatorio»)
+  function listQueue(id, mix) {
+    const l = getList(id);
+    if (!l) return null;
+    let items = listItems(l);
+    const ord = mix && mixes.get(id);
+    if (ord) { const pos = new Map(ord.map((k, i) => [k, i])); items = items.filter(x => pos.has(x.key)).sort((a, b) => pos.get(a.key) - pos.get(b.key)); }
+    return { l, items };
+  }
+  function removeFromList(id, keys) {
+    const l = getList(id);
+    if (!l || !keys.length) return;
+    const raw = new Map(l.items.map(v => [v.key, Journal.clean(v)])), order = l.items.map(v => v.key);
+    for (const k of keys) if (raw.has(k)) Journal.setInList(id, raw.get(k), false);
+    M4.haptic('tap');
+    toast(keys.length === 1 ? 'Quitado de «' + l.name + '»' : 'Quitados ' + keys.length + ' vídeos de «' + l.name + '»', { action: 'Deshacer', fn: () => {
+      for (const k of keys) if (raw.has(k)) Journal.setInList(id, raw.get(k), true);
+      Journal.setOrder(id, order);
+    } });
+  }
+  function moveToList(from, keys, to) {
+    const a = getList(from), b = getList(to);
+    if (!a || !b || !keys.length) return;
+    const raw = new Map(a.items.map(v => [v.key, Journal.clean(v)])), order = a.items.map(v => v.key);
+    const had = new Set(keys.filter(k => Journal.inList(to, k)));
+    for (const k of keys) if (raw.has(k)) { if (!had.has(k)) Journal.setInList(to, raw.get(k), true); Journal.setInList(from, raw.get(k), false); }
+    M4.haptic('confirm');
+    toast((keys.length === 1 ? 'Movido' : 'Movidos ' + keys.length + ' vídeos') + ' a «' + b.name + '»', { action: 'Deshacer', fn: () => {
+      for (const k of keys) if (raw.has(k)) { Journal.setInList(from, raw.get(k), true); if (!had.has(k)) Journal.setInList(to, raw.get(k), false); }
+      Journal.setOrder(from, order);
+    } });
+  }
+  function dupList(l) {
+    const id = Journal.newList(l.name + ' (copia)', { desc: l.desc, cover: l.cover, items: l.items.map(Journal.clean) });
+    if (l.sort !== 'manual') Journal.setField(id, 'sort', l.sort);
+    M4.haptic('confirm');
+    toast('Lista duplicada', { action: 'Abrir', fn: () => go('/list/' + id) });
+    return id;
+  }
+  function delList(l, after) {
+    Journal.deleteList(l.id);
+    M4.haptic('confirm');
+    if (after) after();
+    toast('Lista «' + l.name + '» borrada', { action: 'Deshacer', fn: () => { Journal.add('pl', l.id, 'name', { n: l.name }); M4.render(); } });
+  }
+  function listMenu(l, anchor, onPage) {
+    M4.popMenu(anchor, [
+      !onPage ? { icon: 'list', label: 'Abrir la lista', fn: () => go('/list/' + l.id) } : null,
+      l.items.length ? { icon: 'play', label: 'Ver todo', fn: () => playList(l, false) } : null,
+      l.items.length > 1 ? { icon: 'shuffle', label: 'Aleatorio', fn: () => playList(l, true) } : null,
+      !onPage ? { icon: 'newtab', label: 'Abrir en una pestaña nueva', fn: () => Tabs.open('#/list/' + l.id, l.name) } : null,
+      '-',
+      { icon: 'edit', label: 'Editar la lista', fn: () => listEditor({ id: l.id }) },
+      { icon: 'copy', label: 'Duplicar', fn: () => { const id = dupList(l); if (!onPage) M4.render(); else go('/list/' + id); } },
+      '-',
+      { icon: 'trash', label: 'Borrar la lista', fn: () => delList(l, () => onPage ? go('/lists') : M4.render()) },
+    ]);
+  }
+  const listCard = l => ({ type: 'playlist', local: true, id: l.id, title: l.name, count: nVideos(l.items.length), thumb: l.thumb,
+    channel: l.desc || (l.items.length ? 'Lista de Mix4Up · ' + human(l.dur) : 'Lista vacía') });
+
+  // todos los vídeos que tienes a mano (para añadirlos a una lista): de dónde viene cada uno
+  const SRCS = [['all', 'Todo'], ['cola', 'Tu cola'], ['wl', 'Ver más tarde'], ['hist', 'Historial'], ['like', 'Me gusta'], ['local', 'Mis vídeos'], ['lists', 'Otras listas']];
+  function videoPool(skipList) {
+    const by = new Map();
+    const put = (x, src) => { if (!x || !x.key) return; let p = by.get(x.key); if (!p) { p = x; p._srcs = new Set(); by.set(x.key, p); } p._srcs.add(src); };
+    for (const v of Journal.cola()) put(fromMeta(v), 'cola');
+    for (const y of ['wl', 'hist', 'like']) for (const e of Journal.all(y)) if (e.v) put(fromMeta({ ...e.v, key: e.k }), y);
+    for (const v of local.videos) put(localItem(v), 'local');
+    for (const l of Journal.lists()) if (l.id !== skipList) for (const v of l.items) put(fromMeta(v), 'lists');
+    return [...by.values()];
+  }
+  const ytLinkId = s => { const m = String(s || '').trim().match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/live\/|\/embed\/)([A-Za-z0-9_-]{11})/) || String(s || '').trim().match(/^([A-Za-z0-9_-]{11})$/); return m ? m[1] : ''; };
+
+  // crear o cambiar una lista: nombre, descripción, portada y sus vídeos, todo en el mismo sitio
+  // o: { id (cambiar esa lista), add (un vídeo que ya va dentro), focusAdd }
+  function listEditor(o = {}) {
+    const l = o.id ? getList(o.id) : null;
+    if (o.id && !l) return;
+    const sel = l ? listItems(l, 'manual') : [];
+    if (o.add) { const x = fromMeta(o.add) || (o.add.key ? { ...o.add, type: 'video' } : null); if (x && !sel.some(y => y.key === x.key)) sel.push(x); }
+    const sel0 = sel.map(x => x.key).join('\n');
+    let cover = l ? l.cover : '', src = 'all', more = 0;
+    const pool = videoPool(l && l.id);
+    M4.sheet((box, close) => {
+      box.classList.add('led');
+      const name = h('input.field.ledname', { type: 'text', value: l ? l.name : '', placeholder: 'Nombre de la lista', 'aria-label': 'Nombre de la lista', maxlength: 120, enterkeyhint: 'done' });
+      const desc = h('textarea.field.leddesc', { rows: 2, placeholder: 'Descripción (si quieres)', 'aria-label': 'Descripción', maxlength: 2000 });
+      desc.value = l ? l.desc : '';
+      const cov = h('div.ledcov');
+      const strip = h('div.ledstrip');
+      const selHead = h('div.ledh');
+      const selBox = h('div.vlist.mini.ledsel');
+      const q = h('input.field', { type: 'search', placeholder: 'Busca en tu historial, tu cola, tus vídeos… o pega un enlace', 'aria-label': 'Buscar vídeos para añadir', autocomplete: 'off' });
+      const chips = h('div.chips.ledsrc');
+      const cand = h('div.vlist.mini.ledcand');
+      const ok = h('button.btn.acc', { type: 'button' }, l ? 'Guardar' : 'Crear lista');
+      const has = k => sel.some(x => x.key === k);
+      const toggle = x => {
+        const i = sel.findIndex(y => y.key === x.key);
+        if (i >= 0) sel.splice(i, 1); else sel.push(x);
+        M4.haptic(i >= 0 ? 'tap' : 'tick');
+        paintSel(); paintCand();
+      };
+      const coverItem = () => (cover && sel.find(x => x.key === cover)) || sel[0];
+      const paintCover = () => {
+        if (cover && !sel.some(x => x.key === cover)) cover = '';
+        const c = coverItem();
+        cov.replaceChildren(c && c.thumb ? h('img', { src: c.thumb, alt: '' }) : h('div.ph', null, icon('list')),
+          h('span.ledcount', null, sel.length ? nVideos(sel.length) : 'Sin vídeos'));
+        strip.hidden = !sel.length;
+        const pick = (k, kids, label) => h('button.ledpick' + (cover === k ? '.on' : ''), { type: 'button', title: label, 'aria-label': label, 'aria-pressed': cover === k ? 'true' : 'false', onclick: () => { cover = k; paintCover(); } }, kids);
+        strip.replaceChildren(h('small', null, 'Portada'), pick('', h('span', null, 'Auto'), 'Automática: la del primer vídeo'),
+          ...sel.slice(0, 16).map(x => pick(x.key, x.thumb ? h('img', { src: x.thumb, alt: '' }) : icon('film'), 'Usar «' + (x.title || 'este vídeo') + '» de portada')));
+      };
+      const paintSel = () => {
+        const total = sel.reduce((a, x) => a + (+x.dur || 0), 0);
+        selHead.replaceChildren(h('b', null, 'Vídeos de la lista'), h('small', null, sel.length ? nVideos(sel.length) + (total ? ' · ' + human(total) : '') : ''));
+        selBox.replaceChildren(...sel.map((x, i) => vrow(x, { href: false, menu: false, drag: sel.length > 1, num: i + 1, onRemove: y => toggle(y), removeLabel: 'Quitar de la lista' })));
+        if (!sel.length) selBox.append(h('p.ledempty', null, 'Aún no hay vídeos. Añádelos aquí abajo (o luego, con ⋮ → «Guardar en una lista»).'));
+        paintCover();
+      };
+      sortable(selBox, keys => { sel.sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key)); paintSel(); });
+      const paintChips = () => chips.replaceChildren(...SRCS.filter(([k]) => k === 'all' || pool.some(x => x._srcs.has(k)))
+        .map(([k, label]) => h('button.chip' + (src === k ? '.on' : ''), { type: 'button', onclick: () => { src = k; more = 0; paintChips(); paintCand(); } }, label)));
+      const paintCand = () => {
+        const t = norm(q.value), words = t.split(/\s+/).filter(Boolean);
+        const yid = ytLinkId(q.value);
+        let list = pool.filter(x => (src === 'all' || x._srcs.has(src)) && words.every(w => norm(x.title + ' ' + (x.channel || '')).includes(w)));
+        if (yid && !pool.some(x => x.id === yid)) {
+          const x = sel.find(y => y.id === yid) || { type: 'video', src: 'yt', id: yid, key: 'yt:' + yid, title: 'Vídeo de YouTube', channel: 'youtu.be/' + yid, thumb: `https://i.ytimg.com/vi/${yid}/hqdefault.jpg` };
+          if (!x._asked) {
+            x._asked = true;
+            YT.watch(yid).then(w => { if (w && w.title) { x.title = w.title; x.channel = w.channel || ''; x.chId = w.chId || ''; if (box.isConnected) { paintCand(); paintSel(); } } }).catch(() => {});
+          }
+          list = [x];
+        }
+        const lim = 30 + more;
+        cand.replaceChildren(...list.slice(0, lim).map(x => {
+          const on = has(x.key);
+          const r = vrow(x, { href: false, menu: false, extra: h('span.ib.vadd' + (on ? '.on' : ''), { 'aria-hidden': 'true' }, icon(on ? 'check' : 'plus')) });
+          r.classList.add('pick'); r.classList.toggle('picked', on);
+          r.setAttribute('role', 'checkbox'); r.setAttribute('aria-checked', on ? 'true' : 'false'); r.tabIndex = 0;
+          r.onclick = () => toggle(x);
+          r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(x); } };
+          return r;
+        }));
+        if (list.length > lim) cand.append(h('button.btn.ghost.sm.ledmore', { type: 'button', onclick: () => { more += 60; paintCand(); } }, 'Ver ' + Math.min(60, list.length - lim) + ' más'));
+        if (!list.length) cand.append(h('p.ledempty', null, pool.length ? 'Nada coincide. Prueba con otra palabra o pega un enlace de YouTube.' : 'Aquí saldrán los vídeos que veas, tu cola, Ver más tarde y tus vídeos. También puedes pegar un enlace de YouTube.'));
+      };
+      q.addEventListener('input', () => { more = 0; paintCand(); });
+      const save = () => {
+        const n = name.value.trim();
+        if (!n) { name.classList.add('bad'); name.focus(); toast('Ponle un nombre a la lista'); return; }
+        const metas = sel.map(rawOf);
+        const d = desc.value.trim();
+        if (!l) {
+          const id = Journal.newList(n, { desc: d, cover, items: metas });
+          close();
+          M4.haptic('confirm');
+          toast('Lista «' + n + '» creada');
+          go('/list/' + id);
+          return;
+        }
+        if (n !== l.name) Journal.renameList(l.id, n);
+        Journal.setField(l.id, 'desc', d);
+        Journal.setField(l.id, 'cover', cover);
+        const had = new Set(l.items.map(v => v.key)), now = new Set(metas.map(x => x.key));
+        for (const v of l.items) if (!now.has(v.key)) Journal.setInList(l.id, Journal.clean(v), false);
+        for (const x of metas) if (!had.has(x.key)) Journal.setInList(l.id, x, true);
+        const want = metas.map(x => x.key);
+        const moved = sel.map(x => x.key).filter(k => had.has(k)).join('\n') !== l.items.map(v => v.key).filter(k => now.has(k)).join('\n');
+        if (moved && l.sort !== 'manual') Journal.setField(l.id, 'sort', 'manual');
+        const after = getList(l.id);
+        if (after && after.items.map(v => v.key).join('\n') !== want.join('\n')) Journal.setOrder(l.id, want);
+        close();
+        M4.haptic('confirm');
+        toast(sel.map(x => x.key).join('\n') !== sel0 || n !== l.name ? 'Lista guardada' : 'Guardado');
+        if (!location.hash.startsWith('#/list/')) M4.render();
+      };
+      ok.onclick = save;
+      name.addEventListener('input', () => name.classList.remove('bad'));
+      name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+      box.append(h('h2', null, l ? 'Editar la lista' : 'Lista nueva'),
+        h('div.ledtop', null, cov, h('div.ledfields', null, name, desc)),
+        strip,
+        h('section.ledsec', null, selHead, selBox),
+        h('section.ledsec', null, h('div.ledh', null, h('b', null, 'Añadir vídeos')), q, chips, cand),
+        h('div.btns.ledbtns', null, h('button.btn.ghost', { type: 'button', onclick: () => close() }, 'Cancelar'), ok));
+      paintSel(); paintChips(); paintCand();
+      if (o.focusAdd) setTimeout(() => { q.scrollIntoView({ block: 'start' }); if (innerWidth > 760) q.focus(); }, 60);
+      else if (!l && innerWidth > 760) setTimeout(() => name.focus(), 40);
+    });
+  }
 
   function setView(cls, ...kids) { const v = view(); v.className = cls || ''; v.replaceChildren(...kids); $('#main').scrollTop = 0; return v; }
   const head = (title, ...right) => h('div.pagehead', null, h('h1', null, title), ...right);
@@ -354,11 +912,10 @@ const Views = (() => {
     }
 
     // seguir viendo: en el móvil, una fila que se desliza (no una miniatura que ocupa toda la pantalla)
-    const cont = continueItems();
-    if (cont.length) {
-      const sh = (title, ic, body, more) => h('section.shelf', null, h('div.shelfhead', null, h('h2', null, icon(ic), title), more || ''), body);
-      box.append(sh('Seguir viendo', 'history', mob ? h('div.hscroll', null, cont.map(it => card(it))) : grid(cont), h('a.more2', { href: '#/history' }, 'Ver todo')));
-    }
+    // (tus vídeos se leen de fondo: al llegar, la fila se completa)
+    const cs = contShelf(null, { row: mob, more: true });
+    box.append(cs);
+    localP.then(() => { if (cs.isConnected) cs._paint(); });
 
     // las recomendaciones, con sus temas encima (se quedan pegados arriba al bajar)
     const chipsRow = h('div.chips', { hidden: true });
@@ -520,13 +1077,13 @@ const Views = (() => {
   });
   route(/^\/cola$/, async () => {
     await loadLocal().catch(() => {});
-    const items = colaItems();
-    const box = setView('');
-    box.append(head('Tu cola', items.length ? h('button.btn.acc', { onclick: () => go(watchHref(items[0]).slice(1)) }, icon('play'), 'Empezar') : '',
-      items.length ? h('button.btn.ghost', { onclick: async () => { if (await M4.confirm('¿Vaciar tu cola?', 'Se quitan todos los vídeos de la cola (no se borra nada más).', 'Vaciar', true)) { for (const e of Journal.all('cola')) Journal.add('cola', e.k, 'del'); M4.render(); } } }, icon('trash'), 'Vaciar') : ''));
-    if (!items.length) { box.append(h('div.notice', null, h('h2', null, 'Tu cola está vacía'), h('p', null, 'Pon vídeos con el botón que sale encima de las portadas, o con ⋮ → «Añadir a tu cola». Se ven en orden, uno detrás de otro, y cada uno se quita solo al terminarlo.'))); return; }
-    box.append(h('p.muted', { style: { margin: '0 12px 10px' } }, items.length + (items.length === 1 ? ' vídeo' : ' vídeos') + ' · se ven en orden y cada uno se quita solo al terminarlo'));
-    box.append(h('div.row-list', null, items.map(it => card(it, { cola: true, desc: false }))));
+    const box = setView('colapage');
+    // «Empezar»: el primero de la cola que no es el que ya suena
+    const start = h('button.btn.acc', { type: 'button', onclick: () => { const k = nowKey(), n = colaItems().find(x => Player.keyOf(x) !== k); if (n) go(watchHref(n).slice(1)); } }, icon('play'), 'Empezar');
+    const paintStart = () => { const k = nowKey(), n = colaItems().filter(x => Player.keyOf(x) !== k).length; start.hidden = !n; start.lastChild.textContent = Player.item && n ? 'Siguiente' : 'Empezar'; };
+    paintStart.el = start;
+    live.add(paintStart); paintStart();
+    box.append(head('Tu cola', start), h('p.muted.colahint', null, 'Se ven en orden, uno detrás de otro, y cada uno se quita solo al terminarlo.'), colaView());
   });
 
   route(/^\/likes$/, async ({ q }) => {
@@ -546,9 +1103,11 @@ const Views = (() => {
   route(/^\/lists$/, async () => {
     await loadLocal().catch(() => {});
     const box = setView('');
-    box.append(head('Listas', h('button.btn', { onclick: async () => { const n = await M4.prompt('Nombre de la lista', '', 'Crear'); if (n) { Journal.newList(n); M4.render(); } } }, icon('addlist'), 'Lista nueva')));
-    const mine = Journal.lists().map(l => ({ type: 'playlist', local: true, id: l.id, title: l.name, count: l.items.length + ' vídeos', thumb: (l.items[0] && (l.items[0].thumb || (l.items[0].id ? `https://i.ytimg.com/vi/${l.items[0].id}/hqdefault.jpg` : ''))) || '', channel: 'Mix4Up' }));
-    box.append(h('section.shelf', null, h('h2', null, 'Mis listas de Mix4Up'), mine.length ? grid(mine) : h('p.muted', null, 'Aún no has hecho ninguna. Se sincronizan con el móvil y el PC.')));
+    box.append(head('Listas', h('button.btn.acc', { onclick: () => listEditor() }, icon('addlist'), 'Lista nueva')));
+    const mine = Journal.lists().map(listCard);
+    box.append(h('section.shelf', null, h('h2', null, 'Mis listas de Mix4Up'), mine.length ? grid(mine)
+      : h('div.lempty', null, h('div.lempty-ic', null, icon('list')), h('div', null, h('b', null, 'Aún no tienes listas'), h('p.muted', null, 'Junta vídeos de YouTube y tuyos, en el orden que quieras. Se sincronizan con el móvil y el PC.')),
+        h('button.btn.acc', { onclick: () => listEditor() }, icon('plus'), 'Crear una lista'))));
     if (YT.connected()) {
       const s = h('section.shelf', null, h('h2', null, 'Mis listas de YouTube'));
       box.append(s);
@@ -557,15 +1116,114 @@ const Views = (() => {
   });
   route(/^\/list\/([\w-]+)$/, async ({ m }) => {
     await loadLocal().catch(() => {});
-    const l = Journal.lists().find(x => x.id === m[1]);
-    if (!l) { setView('', h('div.notice', null, h('h2', null, 'Esa lista ya no existe'))); return; }
-    const items = l.items.map(v => fromMeta(v)).filter(Boolean);
-    const box = setView('');
-    box.append(head(l.name,
-      items[0] ? h('a.btn.acc', { href: watchHref(items[0]) + (items[0].src === 'yt' ? '&mlist=' + l.id : '') }, icon('play'), 'Ver todo') : '',
-      h('button.btn', { onclick: async () => { const n = await M4.prompt('Nuevo nombre', l.name, 'Cambiar'); if (n) { Journal.renameList(l.id, n); M4.render(); } } }, 'Cambiar nombre'),
-      h('button.btn', { onclick: async () => { if (await M4.confirm('¿Borrar la lista «' + l.name + '»?', 'Los vídeos no se borran.', 'Borrar', true)) { Journal.deleteList(l.id); go('/lists'); } } }, icon('trash'), 'Borrar')));
-    box.append(items.length ? h('div.row-list', null, items.map(it => card(it, { list: l.id, listLocal: true }))) : h('div.notice', null, h('h2', null, 'Lista vacía'), h('p', null, 'Añade vídeos con el menú ⋮ → «Guardar en una lista».')));
+    const id = m[1];
+    let l = getList(id);
+    if (!l) { setView('', h('div.notice', null, icon('list', 'big'), h('h2', null, 'Esa lista ya no existe'), h('p', null, 'Puede que la borraras aquí o en otro aparato.'), h('div.btns', null, h('a.btn.acc', { href: '#/lists' }, 'Ver tus listas')))); return; }
+    const box = setView('listpage');
+    // arriba: la portada, el nombre y la descripción (se cambian ahí mismo) y los botones
+    const cov = h('button.lcov', { type: 'button', 'aria-label': 'Ver todo', onclick: () => playList(getList(id) || l, false) });
+    const title = h('input.ltitle', { type: 'text', value: l.name, 'aria-label': 'Nombre de la lista (toca para cambiarlo)', title: 'Toca para cambiar el nombre', maxlength: 120, spellcheck: false, enterkeyhint: 'done' });
+    const desc = h('textarea.ldesc', { rows: 1, placeholder: 'Añade una descripción…', 'aria-label': 'Descripción de la lista', maxlength: 2000 });
+    desc.value = l.desc;
+    const grow = () => { desc.style.height = 'auto'; desc.style.height = Math.max(26, desc.scrollHeight) + 'px'; };
+    desc.addEventListener('input', grow);
+    title.addEventListener('keydown', e => { if (e.key === 'Enter') title.blur(); if (e.key === 'Escape') { title.value = l.name; title.blur(); } });
+    title.addEventListener('blur', () => { const n = title.value.trim(); if (!n) { title.value = l.name; return; } if (n !== l.name) { Journal.renameList(id, n); toast('Nombre cambiado'); } });
+    desc.addEventListener('keydown', e => { if (e.key === 'Escape') { desc.value = l.desc; desc.blur(); } if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) desc.blur(); });
+    desc.addEventListener('blur', () => { const d = desc.value.trim(); if (d !== l.desc) { Journal.setField(id, 'desc', d); toast(d ? 'Descripción guardada' : 'Descripción quitada'); } });
+    const stats = h('div.lstats');
+    const sortSel = h('select.field.lsort', { 'aria-label': 'Orden de la lista', onchange: () => Journal.setField(id, 'sort', sortSel.value) }, SORTS.map(([v, t]) => h('option', { value: v }, t)));
+    const playB = h('button.btn.acc', { type: 'button', onclick: () => playList(getList(id), false) }, icon('play'), 'Ver todo');
+    const mixB = h('button.btn', { type: 'button', onclick: () => playList(getList(id), true) }, icon('shuffle'), 'Aleatorio');
+    const addB = h('button.btn', { type: 'button', onclick: () => listEditor({ id, focusAdd: true }) }, icon('plus'), 'Añadir vídeos');
+    const selB = h('button.btn', { type: 'button', onclick: () => setSel(!selecting) }, icon('select'), 'Elegir');
+    const moreB = h('button.ib.lmore', { type: 'button', 'aria-label': 'Más opciones de la lista', title: 'Más opciones', onclick: () => listMenu(getList(id), moreB, true) }, icon('more'));
+    const listEl = h('div.vlist.lrows');
+    sortable(listEl, keys => Journal.setOrder(id, keys));
+    // elegir varios: para quitarlos o moverlos a otra lista
+    let selecting = false;
+    const picked = new Set();
+    const selN = h('b'), allB = h('button.btn.ghost.sm', { type: 'button' }, 'Todos');
+    const mvB = h('button.btn.sm', { type: 'button' }, icon('list'), 'Mover a…');
+    const rmB = h('button.btn.sm.danger', { type: 'button' }, icon('trash'), 'Quitar');
+    const selbar = h('div.selbar', { hidden: true, role: 'toolbar', 'aria-label': 'Con los elegidos' }, selN, allB, h('span.grow'), mvB, rmB,
+      h('button.ib', { type: 'button', 'aria-label': 'Dejar de elegir', title: 'Dejar de elegir', onclick: () => setSel(false) }, icon('close')));
+    const paintSel = () => {
+      const n = picked.size, total = listEl.querySelectorAll('.vrow').length;
+      selN.textContent = n ? n + (n === 1 ? ' elegido' : ' elegidos') : 'Toca los vídeos';
+      allB.textContent = n && n === total ? 'Ninguno' : 'Todos';
+      mvB.disabled = rmB.disabled = !n;
+    };
+    function setSel(on) {
+      selecting = on; picked.clear();
+      selbar.hidden = !on; selB.classList.toggle('on', on);
+      document.body.classList.toggle('m4-selecting', on);
+      paint();
+    }
+    allB.onclick = () => { const rows = [...listEl.querySelectorAll('.vrow')]; const all = picked.size === rows.length; picked.clear(); if (!all) rows.forEach(r => picked.add(r.dataset.key)); paint(); };
+    rmB.onclick = () => { const keys = [...picked]; setSel(false); removeFromList(id, keys); };
+    mvB.onclick = () => {
+      const others = Journal.lists().filter(x => x.id !== id);
+      const keys = [...picked];
+      M4.popMenu(mvB, [...others.map(x => ({ icon: 'list', label: x.name, fn: () => { setSel(false); moveToList(id, keys, x.id); } })), others.length ? '-' : null,
+        { icon: 'addlist', label: 'A una lista nueva…', fn: async () => { const n = await M4.prompt('Nombre de la lista nueva', '', 'Crear y mover'); if (n) { const nid = Journal.newList(n); setSel(false); moveToList(id, keys, nid); } } }]);
+    };
+    listEl.addEventListener('click', e => {
+      if (!selecting) return;
+      const r = e.target.closest('.vrow');
+      if (!r || e.target.closest('.vmore')) return;
+      e.preventDefault(); e.stopPropagation();
+      const k = r.dataset.key;
+      if (picked.has(k)) picked.delete(k); else picked.add(k);
+      r.classList.toggle('picked', picked.has(k));
+      const cb = r.querySelector('.vsel input'); if (cb) cb.checked = picked.has(k);
+      M4.haptic('tick');
+      paintSel();
+    }, true);
+
+    const paint = () => {
+      l = getList(id);
+      if (!l) { box.replaceChildren(h('div.notice', null, icon('list', 'big'), h('h2', null, 'Lista borrada'), h('div.btns', null, h('a.btn.acc', { href: '#/lists' }, 'Ver tus listas')))); document.body.classList.remove('m4-selecting'); return; }
+      document.title = l.name + ' · Mix4Up';
+      if (document.activeElement !== title) title.value = l.name;
+      if (document.activeElement !== desc) { desc.value = l.desc; requestAnimationFrame(grow); }
+      const items = listItems(l), manual = l.sort === 'manual';
+      const missing = l.items.length - items.length;
+      sortSel.value = l.sort;
+      cov.replaceChildren(l.thumb ? h('img', { src: l.thumb, alt: '' }) : h('div.ph', null, icon('list')), items.length ? h('span.lplay', null, icon('play'), 'Ver todo') : '');
+      cov.disabled = !items.length;
+      const total = items.reduce((a, x) => a + (+x.dur || 0), 0);
+      stats.replaceChildren(h('span', null, nVideos(items.length)), total ? h('span', null, human(total)) : '',
+        missing ? h('span', { title: 'Vídeos tuyos que están en otro aparato' }, missing + ' en otro aparato') : '', h('span', null, 'Cambiada ' + ago(l.t)));
+      playB.disabled = !items.length; mixB.disabled = items.length < 2; selB.disabled = !items.length;
+      listEl.classList.toggle('selecting', selecting);
+      listEl.classList.toggle('manual', manual && !selecting);
+      for (const k of [...picked]) if (!items.some(x => x.key === k)) picked.delete(k);
+      listEl.replaceChildren(...items.map((x, i) => {
+        const r = vrow(x, { href: watchHref(x) + '&mlist=' + id, drag: manual && !selecting && items.length > 1, num: i + 1, select: selecting,
+          onRemove: selecting ? null : (y, row) => fadeOut(row).then(() => removeFromList(id, [y.key])), removeLabel: 'Quitar de la lista', menu: { list: id, listLocal: true } });
+        if (picked.has(x.key)) { r.classList.add('picked'); r.querySelector('.vsel input').checked = true; }
+        return r;
+      }));
+      if (!items.length) listEl.append(h('div.lempty', null, h('div.lempty-ic', null, icon('film')), h('div', null, h('b', null, 'Lista vacía'), h('p.muted', null, 'Añade vídeos desde aquí, o desde cualquier vídeo con ⋮ → «Guardar en una lista».')),
+        h('button.btn.acc', { type: 'button', onclick: () => listEditor({ id, focusAdd: true }) }, icon('plus'), 'Añadir vídeos')));
+      hint.hidden = !manual || selecting || items.length < 2;
+      paintSel();
+    };
+    const hint = h('span.muted.lhint', null, 'Arrastra ⠿ para cambiar el orden');
+    box.append(h('div.lhead', null, cov, h('div.linfo', null, h('small.lkind', null, icon('list'), 'Lista de Mix4Up'), title, desc, stats,
+      h('div.lacts', null, playB, mixB, addB, selB, moreB))),
+      h('div.ltools', null, hint, h('label.lsortw', null, h('span', null, 'Orden'), sortSel)),
+      listEl, selbar);
+    paint();
+    // al cambiar algo de la lista (aquí, en el editor o en otro aparato), se repinta
+    let pt = 0;
+    const off = M4.on('journal', ev => {
+      if (!box.isConnected) { off(); document.body.classList.remove('m4-selecting'); return; }
+      if (ev && !(ev.k === id || String(ev.k).startsWith(id + '|'))) return;
+      clearTimeout(pt); pt = setTimeout(() => { if (box.isConnected && !listEl.querySelector('.dragging')) paint(); }, 0);
+    });
+    const offR = M4.on('route', () => { offR(); document.body.classList.remove('m4-selecting'); });
   });
   route(/^\/library$/, async () => {
     await loadLocal().catch(() => {});
@@ -582,7 +1240,7 @@ const Views = (() => {
     const shelf = (title, href, items) => h('section.shelf', null, h('div.pagehead', { style: { margin: '14px 12px 10px' } }, h('h2', { style: { flex: 1 } }, title), href ? h('a.btn.ghost', { href }, 'Ver todo') : ''),
       items.length ? h('div.hscroll', null, items.map(it => card(it))) : h('p.muted', { style: { margin: '0 12px' } }, 'Aún no hay nada.'));
     box.append(shelf('Historial', '#/history', hist));
-    const lists = Journal.lists().map(l => ({ type: 'playlist', local: true, id: l.id, title: l.name, count: l.items.length + ' vídeos', thumb: (l.items[0] && (l.items[0].thumb || (l.items[0].id ? `https://i.ytimg.com/vi/${l.items[0].id}/hqdefault.jpg` : ''))) || '', channel: 'Mix4Up' }));
+    const lists = Journal.lists().map(listCard);
     box.append(shelf('Listas', '#/lists', lists));
     const row = (href, ic, label, n) => h('a.yrow', { href }, icon(ic), h('span', null, label), n != null ? h('small', null, n) : '');
     box.append(h('div', { style: { marginTop: '6px' } },
@@ -627,8 +1285,7 @@ const Views = (() => {
     if (sort === 'name') list.sort((a, b) => a.title.localeCompare(b.title));
     else if (sort === 'long') list.sort((a, b) => (b.dur || 0) - (a.dur || 0));
     else if (sort === 'short') list.sort((a, b) => (a.dur || 1e9) - (b.dur || 1e9));
-    const cont = !folder ? continueItems(v => v.src === 'local') : [];
-    if (cont.length) box.append(h('section.shelf', null, h('h2', null, icon('history'), 'Seguir viendo'), grid(cont)));
+    if (!folder) box.append(contShelf(v => v.src === 'local'));
     if (!list.length) {
       box.append(h('div.notice', null, icon('folder', 'big'), h('h2', null, 'No hay vídeos'),
         h('p', null, ANDROID ? 'No encuentro vídeos en el móvil. Si acabas de dar permiso, pulsa «Volver a leer».' : 'Pon vídeos en tu carpeta Vídeos (' + (local.folders[0] || '') + ') o añade otra carpeta.'),
@@ -707,13 +1364,24 @@ const Views = (() => {
     const chapEl = h('div.chapters', { hidden: true });
     const relEl = h('div.related', null, it.src === 'yt' ? Array.from({ length: 8 }, () => h('div.card.skel', null, h('div.thumb', { style: { width: '168px' } }), h('div', { style: { flex: 1 } }, h('div.line'), h('div.line', { style: { width: '60%' } })))) : '');
     const autoSw = h('span.switch' + (Settings.get().autoplay ? '.on' : ''), { role: 'switch', onclick: () => { Settings.set({ autoplay: !Settings.get().autoplay }); autoSw.classList.toggle('on', Settings.get().autoplay); } }, h('span', null, 'Reproducción automática'), h('i'));
-    const plBox = h('div', { hidden: true, style: { background: 'var(--bg2)', borderRadius: 'var(--r)', padding: '12px', marginBottom: '12px', maxHeight: '420px', overflowY: 'auto' } });
-    // tu cola: lo que viene después, en orden (antes que la lista y los relacionados)
+    const plBox = h('div.plbox', { hidden: true });
+    // tu cola: lo que suena (arriba, marcado) y lo que viene después, en orden (antes que la lista y los relacionados)
     const meKey = Player.keyOf(it);
     const colaQ = colaItems().filter(x => Player.keyOf(x) !== meKey);
-    const colaBox = h('div.colabox', { hidden: !colaQ.length },
-      h('div.colahead', null, icon('queue'), h('b', null, 'Tu cola'), h('small', null, colaQ.length + (colaQ.length === 1 ? ' vídeo' : ' vídeos')), h('a.btn.ghost.sm', { href: '#/cola' }, 'Ver')),
-      h('div.related', null, colaQ.slice(0, 12).map(x => card(x, { noAva: true, cola: true }))));
+    const colaBox = colaView({ compact: true, cur: it });
+    // una lista de Mix4Up («Ver todo» o «Aleatorio»): lo que suena, marcado en su sitio
+    const mix = q.get('mix') === '1';
+    const lq = mlist ? listQueue(mlist, mix) : null;
+    let listRest = [];
+    if (lq) {
+      const idx = lq.items.findIndex(x => x.key === meKey);
+      listRest = lq.items.slice(idx + 1).map(x => ({ ...x, _mlist: mlist, _mix: mix }));
+      plBox.hidden = false;
+      plBox.replaceChildren(h('div.colahead', null, icon(mix ? 'shuffle' : 'list'), h('div.colaht', null, h('a', { href: '#/list/' + mlist }, h('b', null, lq.l.name)),
+        h('small', null, (idx >= 0 ? idx + 1 + ' de ' : '') + nVideos(lq.items.length) + (mix ? ' · aleatorio' : '')))),
+        h('div.vlist.mini', null, lq.items.map((x, i) => vrow(x, { num: i + 1, href: watchHref(x) + '&mlist=' + mlist + (mix ? '&mix=1' : ''), menu: { list: mlist, listLocal: true } }))));
+      setTimeout(() => { const c = plBox.querySelector('.vrow.now'); if (c) plBox.scrollTop = c.offsetTop - plBox.offsetTop - 60; }, 60);
+    }
     const commentsEl = h('section.comments', { hidden: it.src !== 'yt' });
     const v = setView('wide', h('div.watch' + (theater ? '.theater' : ''), null,
       h('div.primary', null, host, h('div.info', null, titleEl, metaEl, h('div.vbar', null, ownerEl, actsEl), chapEl, descEl, commentsEl)),
@@ -767,7 +1435,7 @@ const Views = (() => {
       const others = local.videos.filter(x => x.folder === (it._v && it._v.folder) && x.id !== it.lid).map(localItem);
       const rel = (others.length ? others : local.videos.filter(x => x.id !== it.lid).map(localItem)).slice(0, 40);
       relEl.replaceChildren(...rel.map(r => card(r, { noAva: true })));
-      Player.setQueue([...colaQ, ...rel.filter(r => !Journal.watched(r.key)).slice(0, 5)]);
+      Player.setQueue([...colaQ, ...(lq ? listRest : rel.filter(r => !Journal.watched(r.key)).slice(0, 5))]);
       return;
     }
     // YouTube: datos de la página y relacionados (sin Shorts)
@@ -802,10 +1470,7 @@ const Views = (() => {
       plBox.hidden = false;
       plBox.replaceChildren(h('b', null, w.playlist.title), h('div.related', { style: { marginTop: '8px' } }, w.playlist.items.map(x => card(x, { list, noAva: true }))));
       queue = w.playlist.items.slice(idx + 1);
-    } else if (mlist) {
-      const l = Journal.lists().find(x => x.id === mlist);
-      if (l) { const items = l.items.map(fromMeta).filter(Boolean); const idx = items.findIndex(x => x.id === id); queue = items.slice(idx + 1); plBox.hidden = false; plBox.replaceChildren(h('b', null, l.name), h('div.related', { style: { marginTop: '8px' } }, items.map(x => card(x, { noAva: true })))); }
-    }
+    } else if (lq) queue = listRest;
     relEl.replaceChildren(...w.related.map(r => card(r)));
     if (!w.related.length) relEl.append(h('p.muted', null, 'YouTube no dio relacionados para este vídeo.'));
     let cont = w.relCont;
@@ -818,7 +1483,7 @@ const Views = (() => {
     }, { root: $('#main'), rootMargin: '400px' });
     io.observe(relMore);
     if (!queue.length) queue = w.related.filter(x => x.type === 'video' && !Journal.watched('yt:' + x.id)).slice(0, 3);
-    if (Player.item && Player.keyOf(Player.item) === key) Player.setQueue([...colaQ, ...queue.map(x => ({ ...x, _list: list || '', _mlist: mlist || '' }))]);
+    if (Player.item && Player.keyOf(Player.item) === key) Player.setQueue([...colaQ, ...queue.map(x => ({ ...x, _list: list || '', _mlist: x._mlist || '' }))]);
     if (colaQ[0]) queue = colaQ;
     // los comentarios
     if (w.commentsToken) setupComments(commentsEl, w.commentsToken, w.commentCount);
@@ -908,8 +1573,9 @@ const Views = (() => {
   // lo siguiente: a su página
   M4.on('player:next', n => {
     if (!n._back) leaveCola(Player.item);
-    if (n.src === 'local') go('/watch?lid=' + encodeURIComponent(n.lid));
-    else go('/watch?v=' + n.id + (n._list ? '&list=' + encodeURIComponent(n._list) : '') + (n._mlist ? '&mlist=' + n._mlist : ''));
+    const ml = n._mlist ? '&mlist=' + n._mlist + (n._mix ? '&mix=1' : '') : '';
+    if (n.src === 'local') go('/watch?lid=' + encodeURIComponent(n.lid) + ml);
+    else go('/watch?v=' + n.id + (n._list ? '&list=' + encodeURIComponent(n._list) : '') + ml);
   });
 
   function linkify(text) {
@@ -940,5 +1606,5 @@ const Views = (() => {
     box.replaceChildren(...(list.length ? [h('h4', null, 'Suscripciones'), ...list.slice(0, 12).map(c => h('a.sub', { href: '#/channel/' + c.id }, c.thumb ? h('img', { src: c.thumb, alt: '', loading: 'lazy' }) : icon('user'), h('span', null, c.title))), h('hr')] : []));
   }
 
-  return { preloadHome, card, toggleCola, colaItems, grid, infinite, skeleton, loadLocal, localCopy, localItem, download, itemMenu, channelMenu, sideSubs, toggleLater, saveToList, watchCtx: () => watchCtx, local: () => local };
+  return { preloadHome, card, toggleCola, colaItems, listEditor, grid, infinite, skeleton, loadLocal, localCopy, localItem, download, itemMenu, channelMenu, sideSubs, toggleLater, saveToList, watchCtx: () => watchCtx, local: () => local };
 })();
