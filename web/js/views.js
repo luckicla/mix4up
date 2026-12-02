@@ -1450,6 +1450,7 @@ const Views = (() => {
       const others = local.videos.filter(x => x.folder === (it._v && it._v.folder) && x.id !== it.lid).map(localItem);
       const rel = (others.length ? others : local.videos.filter(x => x.id !== it.lid).map(localItem)).slice(0, 40);
       relEl.replaceChildren(...rel.map(r => card(r, { noAva: true })));
+      Player.setRelated(rel);
       Player.setQueue([...colaQ, ...(lq ? listRest : rel.filter(r => !Journal.watched(r.key)).slice(0, 5))]);
       return;
     }
@@ -1487,6 +1488,8 @@ const Views = (() => {
       queue = w.playlist.items.slice(idx + 1);
     } else if (lq) queue = listRest;
     relEl.replaceChildren(...w.related.map(r => card(r)));
+    // los mismos, para verlos en pantalla completa deslizando hacia arriba
+    Player.setRelated([...queue.map(x => ({ ...x, _list: x._mlist ? '' : list || '' })), ...w.related]);
     if (!w.related.length) relEl.append(h('p.muted', null, 'YouTube no dio relacionados para este vídeo.'));
     let cont = w.relCont;
     const relMore = h('div.loadmore');

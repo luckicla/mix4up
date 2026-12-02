@@ -1051,3 +1051,21 @@ body.fullscreen #apptabs, body.pip #apptabs { display: none !important; }
 .creplies { margin-top: 10px; }
 .csheet h3 { margin: 4px 0 14px; }
 .csheet .clist { padding-bottom: 20px; }
+
+/* ---------- pantalla completa en horizontal: los otros vídeos, deslizando hacia arriba (como YouTube) ---------- */
+.player .fsrel { display: none; }
+.player.fs .fsrel, .player.cssfs .fsrel { display: block; position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; padding: 26px 0 max(14px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, rgba(0,0,0,.82) 26%, rgba(0,0,0,.92)); transform: translateY(100%); transition: transform .26s cubic-bezier(.2,.9,.3,1); pointer-events: none; touch-action: pan-x; }
+.player .fsrel.on { transform: translateY(0); pointer-events: auto; }
+.player .fsrel-h { display: flex; align-items: center; gap: 10px; padding: 0 max(20px, env(safe-area-inset-left)) 10px; font-size: 15px; }
+.player .fsrel-h .grab { position: absolute; left: 50%; top: 10px; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: rgba(255,255,255,.45); }
+.player .fsrel-row { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 max(20px, env(safe-area-inset-left)); padding: 0 max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left)); scrollbar-width: none; overscroll-behavior: contain; }
+.player .fsrel-row::-webkit-scrollbar { display: none; }
+.player .fsrel-c { flex: 0 0 auto; width: clamp(170px, 24vw, 260px); scroll-snap-align: start; background: none; border: 0; padding: 0; color: #fff; text-align: left; font: inherit; cursor: pointer; }
+.player .fsrel-c .th { position: relative; display: block; aspect-ratio: 16/9; border-radius: 10px; overflow: hidden; background: #222; }
+.player .fsrel-c .th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.player .fsrel-c .dur { position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,.8); font-size: 11px; font-weight: 600; padding: 1px 5px; border-radius: 4px; }
+.player .fsrel-c .dur.live { background: #e5484d; }
+.player .fsrel-c b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 1.3; margin-top: 6px; }
+.player .fsrel-c small { display: block; color: rgba(255,255,255,.65); font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player.relopen .ctrls, .player.relopen .mcenter, .player.relopen .mtop, .player.relopen .ptitle, .player.relopen .shade, .player.relopen .next-up, .player.relopen .loading { opacity: 0 !important; pointer-events: none; }

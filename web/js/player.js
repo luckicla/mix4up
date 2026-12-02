@@ -969,6 +969,7 @@ const Player = (() => {
   function isFS() { return el.classList.contains('cssfs') || document.fullscreenElement === el; }
   function toggleFS(force) {
     const on = force != null ? force : !isFS();
+    if (!on) hideRel();
     if (menuOpen) { menuOpen = false; clearInterval(sleepUpd); if (menuClose) { menuClose(); menuClose = null; } menu.hidden = true; pscrim.hidden = true; }
     if (ANDROID) {
       el.classList.toggle('cssfs', on);
@@ -1029,7 +1030,7 @@ const Player = (() => {
   const SKIP_ZONE = 0.4;
   let sx = 0, sy = 0, st = 0, ly = 0, lt = 0, vy = 0, swipe = null, holdT = 0, held = false, holdRate = 1, scrubFrom = 0, scrubTo = 0;
   let lastTap = 0, lastSide = 0, seekMode = 0, seekAcc = 0, seekT = 0, tapT = 0, pinch0 = 0, pinchK = 1;
-  const BLOCK = '.ctrls button,.ctrls .bar,.ctrls .tag,.menu,.perr,.resume,.next-up,.audiomode,.mcenter button,.mtop';
+  const BLOCK = '.fsrel,.ctrls button,.ctrls .bar,.ctrls .tag,.menu,.perr,.resume,.next-up,.audiomode,.mcenter button,.mtop';
   const endHold = () => { clearTimeout(holdT); if (held) { held = false; for (const m of [video, audio]) m.playbackRate = holdRate; el.classList.remove('speedup'); } };
   const watchView = () => el.closest('.watch');
   const resetDrag = (animate) => {
@@ -1082,8 +1083,10 @@ const Player = (() => {
     if (swipe !== 'down' && swipe !== 'up') return;
     e.preventDefault();
     if (isFS()) {
-      // en pantalla completa el vídeo baja y encoge con el dedo
-      if (dy <= 0) { el.style.transform = ''; return; }
+      // con los otros vídeos a la vista: deslizar hacia abajo los quita
+      if (relOpen) { if (dy > 0) dragRel(dy); return; }
+      // hacia arriba (en horizontal): suben los otros vídeos con el dedo
+      if (dy <= 0) { el.style.transform = ''; if (canRel()) dragRel(dy); return; }
       const k = Math.min(1, dy / (innerHeight * 0.7));
       el.style.transition = '';
       el.style.transformOrigin = '50% 0';
@@ -1122,6 +1125,8 @@ const Player = (() => {
       swipe = null;
       if (isFS()) {
         el.classList.remove('pulling'); el.style.borderRadius = '';
+        if (relOpen) { if (w === 'down' && (dy > 50 || vy > 0.5)) hideRel(); else showRel(); return; }
+        if (w === 'up') { if (dy < -50 || vy < -0.5) showRel(); else hideRel(); return; }
         if (w === 'down' && (dy > innerHeight * 0.5 || (vy > 1.4 && dy > 120))) {
           // hasta abajo del todo: fuera la pantalla completa y al mini reproductor
           M4.haptic('tick');
@@ -1158,6 +1163,7 @@ const Player = (() => {
     if (e.cancelable) e.preventDefault();
     if (el.closest('#mini')) { const t0 = e.changedTouches[0]; if (Math.abs(t0.clientX - sx) < 16 && Math.abs(t0.clientY - sy) < 16) M4.emit('player:expand'); return; }
     if (menuOpen) { closeMenu(); return; }
+    if (relOpen) { hideRel(); return; }
     const t = e.changedTouches[0];
     if (Math.abs(t.clientX - sx) > 20 || Math.abs(t.clientY - sy) > 20) return;
     const r = el.getBoundingClientRect();
@@ -1200,6 +1206,64 @@ const Player = (() => {
   el.classList.toggle('fill', Settings.get().fillScreen !== false);
   M4.on('settings', pt => { if (pt && 'fillScreen' in pt) el.classList.toggle('fill', !!pt.fillScreen); if (pt && 'autoPip' in pt) M4.emit('watching'); });
   [ctrls, center, topR].forEach(x => x.addEventListener('touchstart', () => wake(), { passive: true }));
+
+  /* ---------- en pantalla completa y en horizontal: deslizar hacia arriba enseña más vídeos (como YouTube) ---------- */
+  let related = [], relOpen = false, relClose = null;
+  const relRow = h('div.fsrel-row');
+  const relPanel = h('div.fsrel', null, h('div.fsrel-h', null, h('i.grab'), h('b', null, 'Más vídeos')), relRow);
+  el.append(relPanel);
+  const landscape = () => innerWidth > innerHeight;
+  const relItems = () => related.filter(x => !item || keyOf(x) !== keyOf(item));
+  const canRel = () => isFS() && landscape() && !el.closest('#mini') && relItems().length > 0;
+  function setRelated(list) {
+    const seen = new Set();
+    related = (list || []).filter(x => x && (x.type == null || x.type === 'video') && (x.id || x.lid) && !seen.has(keyOf(x)) && seen.add(keyOf(x))).slice(0, 40);
+    if (relOpen) paintRel();
+  }
+  function paintRel() {
+    relRow.replaceChildren(...relItems().map(x => h('button.fsrel-c', { type: 'button', onclick: e => { e.stopPropagation(); pickRel(x); } },
+      h('span.th', null, x.thumb ? h('img', { src: x.thumb, alt: '', loading: 'lazy' }) : '',
+        x.live ? h('span.dur.live', null, 'EN DIRECTO') : x.durText || x.dur ? h('span.dur', null, x.durText || dur(x.dur)) : ''),
+      h('b', null, x.title || ''), h('small', null, x.channel || ''))));
+  }
+  function showRel() {
+    if (!canRel()) { relPanel.style.transform = ''; return; }
+    if (!relOpen) { paintRel(); relRow.scrollLeft = 0; relClose = M4.pushClose(() => { relClose = null; hideRel(); }); }
+    relOpen = true;
+    relPanel.style.transition = ''; relPanel.style.transform = '';
+    relPanel.classList.add('on'); el.classList.add('relopen');
+    hideCtl(); M4.haptic('tick');
+  }
+  function hideRel() {
+    relPanel.style.transition = ''; relPanel.style.transform = '';
+    if (!relOpen) return;
+    relOpen = false;
+    relPanel.classList.remove('on'); el.classList.remove('relopen');
+    if (relClose) { const c = relClose; relClose = null; c(); }
+  }
+  function pickRel(x) { hideRel(); M4.haptic('tap'); M4.emit('player:next', x); }
+  // arrastrar el panel con el dedo (hacia arriba desde el vídeo, o hacia abajo para quitarlo)
+  function dragRel(dy) {
+    relPanel.style.transition = 'none';
+    relPanel.style.transform = relOpen ? `translateY(${Math.max(0, dy)}px)` : `translateY(calc(100% + ${Math.min(0, dy)}px))`;
+  }
+  let ry0 = null, rx0 = 0, rdy = 0, rv = 0, rlt = 0, rly = 0, rDrag = false;
+  relPanel.addEventListener('touchstart', e => { const t = e.touches[0]; ry0 = t.clientY; rx0 = t.clientX; rdy = 0; rv = 0; rly = ry0; rlt = Date.now(); rDrag = false; }, { passive: true });
+  relPanel.addEventListener('touchmove', e => {
+    if (ry0 == null) return;
+    const t = e.touches[0], dy = t.clientY - ry0, dx = t.clientX - rx0;
+    const n = Date.now(); if (n > rlt) { rv = (t.clientY - rly) / (n - rlt); rly = t.clientY; rlt = n; }
+    if (!rDrag) { if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { ry0 = null; return; } if (dy > 10 && dy > Math.abs(dx)) rDrag = true; else return; }
+    e.preventDefault(); rdy = dy; dragRel(dy);
+  }, { passive: false });
+  relPanel.addEventListener('touchend', () => {
+    if (ry0 == null || !rDrag) { ry0 = null; return; }
+    ry0 = null; rDrag = false;
+    if (rdy > 50 || rv > 0.5) hideRel(); else { relPanel.style.transition = ''; relPanel.style.transform = ''; }
+  });
+  // al salir de la pantalla completa o poner el móvil en vertical, fuera
+  addEventListener('resize', () => { if (relOpen && !canRel()) hideRel(); });
+  document.addEventListener('fullscreenchange', () => { if (!isFS()) hideRel(); });
 
   /* ---------- teclado ---------- */
   document.addEventListener('keydown', e => {
@@ -1302,7 +1366,7 @@ const Player = (() => {
 
   return {
     el, video, audio, open, close, mount, play, pause, toggle, seek, skip, next, setQueue, queueNext, queueAt, toggleMenu, setSpeed, setSleep, toggleFS, pip, onPip, remote,
-    setBg,
+    setBg, setRelated,
     get item() { return item; }, get info() { return info; }, get queue() { return queue.slice(); }, get playing() { return want && !!item && (!master().paused || holding); },
     get time() { return now(); }, get duration() { return total(); }, isFS, keyOf, sleepLabel, openMenu,
     extendSleep, sleepInfo,
